@@ -4,6 +4,8 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Leiaute NT 009: a DPS passa a levar o indicador do destinatário (`indDest`) fora do grupo do IBS/CBS, como exigem os esquemas da Sefin de 24/11/2026, que entram em Produção em 07/12/2026. Sem essa mudança, a DPS no leiaute NT 009 é recusada pelo novo esquema.
+
 ## 1.21.0
 
 Cancelamento em lote e envio do e-mail de várias notas de uma vez em Notas emitidas, com aviso ao tomador por e-mail no cancelamento e texto próprio para o e-mail da nota cancelada. Sem nova migração nem mudança no esquema do banco.

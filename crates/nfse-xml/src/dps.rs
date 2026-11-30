@@ -34,6 +34,14 @@ fn endereco(x: &mut Xml, e: &EnderecoNacional) {
     x.fechar("end");
 }
 
+/// `indDest`: 1 quando o destinatário não é o tomador; 0 também quando a DPS não tem IBSCBS.
+fn indicador_destinatario(dps: &Dps) -> &'static str {
+    match &dps.ibs_cbs {
+        Some(i) if i.destinatario_diferente_do_tomador => "1",
+        _ => "0",
+    }
+}
+
 /// Valida e gera o XML da DPS (sem assinatura). Devolve o XML e o Id de `infDPS`.
 pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
     let erros = dps.validar();
@@ -91,6 +99,11 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
         x.opcional("fone", t.telefone.as_ref());
         x.opcional("email", t.email.as_ref());
         x.fechar("toma");
+    }
+    // NT 009 (esquemas de 24/11/2026): indDest saiu do grupo IBSCBS e é obrigatório em infDPS,
+    // mesmo sem IBSCBS (optante do Simples até 2026); sem o grupo, o destinatário é o tomador (0).
+    if nt009 {
+        x.campo("indDest", indicador_destinatario(dps));
     }
 
     let s = &dps.servico;
@@ -214,7 +227,9 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
         x.campo("cIndOp", &i.indicador_operacao);
         x.opcional("tpOper", i.governamental.map(|g| g.tipo_operacao.to_string()));
         x.opcional("tpEnteGov", i.governamental.map(|g| g.ente.codigo()));
-        x.campo("indDest", if i.destinatario_diferente_do_tomador { "1" } else { "0" });
+        if !nt009 {
+            x.campo("indDest", indicador_destinatario(dps));
+        }
         x.abrir("valores");
         x.abrir("trib");
         if nt009 {
@@ -258,7 +273,7 @@ mod testes {
             "<regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest>",
             "<toma><CNPJ>12ABC34501DE35</CNPJ><xNome>CLINICA EXEMPLO LTDA</xNome>",
             "<end><endNac><cMun>3511102</cMun><CEP>15800000</CEP></endNac><xLgr>RUA EXEMPLO</xLgr><nro>100</nro>",
-            "<xBairro>CENTRO</xBairro></end></toma>",
+            "<xBairro>CENTRO</xBairro></end></toma><indDest>0</indDest>",
             "<serv><locPrest><cLocPrestacao>3511102</cLocPrestacao></locPrest><cServ><cTribNac>170101</cTribNac><cNBS>113022100</cNBS>",
             "<xDescServ>Serviços prestados referentes a 10/2026 &amp; itens &lt;auxiliares&gt;.</xDescServ>",
             "</cServ></serv>",
@@ -285,7 +300,7 @@ mod testes {
         dps.ibs_cbs = Some(ibs.clone());
         let (xml, _) = gerar_dps(&dps).unwrap();
         assert!(
-            xml.contains("<IBSCBS><indFinal>0</indFinal><cIndOp>030101</cIndOp><indDest>0</indDest>"),
+            xml.contains("<IBSCBS><indFinal>0</indFinal><cIndOp>030101</cIndOp><valores>"),
             "{xml}"
         );
         ibs.governamental = Some(OperacaoGovernamental {
@@ -295,9 +310,38 @@ mod testes {
         dps.ibs_cbs = Some(ibs);
         let (xml, _) = gerar_dps(&dps).unwrap();
         assert!(
-            xml.contains("<cIndOp>030101</cIndOp><tpOper>1</tpOper><tpEnteGov>4</tpEnteGov><indDest>0</indDest>"),
+            xml.contains("<cIndOp>030101</cIndOp><tpOper>1</tpOper><tpEnteGov>4</tpEnteGov><valores>"),
             "{xml}"
         );
+    }
+
+    #[test]
+    fn ind_dest_fica_em_inf_dps_na_nt009_e_em_ibscbs_na_nt004() {
+        use nfse_core::modelo::IbsCbs;
+        let mut dps = exemplo();
+        dps.ibs_cbs = Some(IbsCbs {
+            consumo_pessoal: None,
+            indicador_operacao: "030101".into(),
+            destinatario_diferente_do_tomador: true,
+            cst: "000".into(),
+            classificacao_tributaria: "000001".into(),
+            governamental: None,
+        });
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(xml.contains("</toma><indDest>1</indDest><serv>"), "{xml}");
+        assert_eq!(xml.matches("<indDest>").count(), 1, "{xml}");
+
+        dps.tomador = None;
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(xml.contains("</prest><indDest>1</indDest><serv>"), "{xml}");
+
+        dps.leiaute = LeiauteDps::Nt004;
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(
+            xml.contains("<cIndOp>030101</cIndOp><indDest>1</indDest><valores>"),
+            "{xml}"
+        );
+        assert!(xml.contains("</prest><serv>"), "{xml}");
     }
 
     #[test]
@@ -469,7 +513,7 @@ mod testes {
         // Só pacotes de Produção Restrita: o de Produção (09/02/2026) tem o padrão da série com
         // `^...$`, que em XSD são literais, e recusa qualquer série.
         for (leiaute, versao) in [
-            (LeiauteDps::Nt009, "v1.01-prodrest-20261020"),
+            (LeiauteDps::Nt009, "v1.01-prodrest-20261124"),
             (LeiauteDps::Nt004, "v1.01-prodrest-20260727"),
         ] {
             for (i, dps) in casos.iter().cloned().enumerate() {
