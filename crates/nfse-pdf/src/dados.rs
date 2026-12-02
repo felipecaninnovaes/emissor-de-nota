@@ -306,15 +306,177 @@ pub fn limitar(texto: &str, max: usize) -> String {
 
 // ---------- montagem ----------
 
-/// Nomes de municípios conhecidos pela própria NFS-e (o XML só traz o código dos demais).
+/// Nome, IM, telefone e e-mail do prestador: o grupo `emit` da NFS-e, ou o cadastro da empresa na prévia.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DadosPrestador {
+    pub nome: Option<String>,
+    pub inscricao_municipal: Option<String>,
+    pub telefone: Option<String>,
+    pub email: Option<String>,
+}
+
+/// Endereço do prestador no grupo `emit/enderNac` da NFS-e.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EnderecoEmit {
+    pub logradouro: Option<String>,
+    pub numero: Option<String>,
+    pub complemento: Option<String>,
+    pub bairro: Option<String>,
+    pub codigo_municipio: Option<String>,
+    pub uf: Option<String>,
+    pub cep: Option<String>,
+}
+
+impl EnderecoEmit {
+    fn texto(&self) -> Option<String> {
+        juntar_endereco([&self.logradouro, &self.numero, &self.complemento, &self.bairro].map(|v| v.as_deref()))
+    }
+}
+
+/// Valores que a Sefin apura, estimados pelo emissor para a prévia (texto decimal, como no XML).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ValoresPrevia {
+    pub base_calculo: Option<String>,
+    pub aliquota: Option<String>,
+    pub iss_apurado: Option<String>,
+    pub total_retido: Option<String>,
+    pub liquido: Option<String>,
+}
+
+/// O que a Sefin preencheria na NFS-e e a prévia recebe do emissor (o `nfse-pdf` não conhece as
+/// tabelas do `nfse-core`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Complemento {
+    pub prestador: DadosPrestador,
+    /// Da última NFS-e autorizada da empresa no ambiente; `None` deixa o endereço em traço.
+    pub endereco_emit: Option<EnderecoEmit>,
+    /// (código IBGE, nome) dos municípios citados na DPS.
+    pub municipios: Vec<(String, String)>,
+    /// Código IBGE do município de incidência do ISSQN.
+    pub codigo_incidencia: Option<String>,
+    pub descricao_trib_nac: Option<String>,
+    pub valores: ValoresPrevia,
+    pub gerada_em: chrono::NaiveDateTime,
+}
+
+/// O que só a Sefin preenche no DANFSe: lido do `infNFSe` ou, na prévia, tirado do [`Complemento`].
+struct Sefin<'a, 'i> {
+    chave: Option<String>,
+    numero: Option<String>,
+    dh_proc: Option<String>,
+    c_stat: Option<String>,
+    amb_ger: Option<String>,
+    x_loc_emi: Option<String>,
+    c_loc_incid: Option<String>,
+    /// (código, nome) dos municípios cujo nome é conhecido.
+    municipios: Vec<(String, String)>,
+    /// `xTribMun` ou, na falta, `xTribNac`.
+    x_trib: Option<String>,
+    v_bc: Option<String>,
+    p_aliq_aplic: Option<String>,
+    v_issqn: Option<String>,
+    v_total_ret: Option<String>,
+    v_liq: Option<String>,
+    tp_bm: Option<String>,
+    v_calc_bm: Option<String>,
+    /// `vCalcAjusteBCISSQN` ou, na falta, `vCalcDR`.
+    v_deducoes: Option<String>,
+    /// Documento do emitente, para a NFS-e sem `prest` na DPS.
+    emit_documento: Option<String>,
+    emit: Option<DadosPrestador>,
+    endereco_emit: Option<EnderecoEmit>,
+    /// Grupo `IBSCBS` da NFS-e (valores e totais apurados).
+    ibscbs: Option<Node<'a, 'i>>,
+    x_out_inf: Option<String>,
+}
+
+fn sefin_da_nfse<'a, 'i>(inf: Node<'a, 'i>, dps: Node<'a, 'i>) -> Sefin<'a, 'i> {
+    let t = |caminho: &[&str]| txt(inf, caminho).map(str::to_owned);
+    let serv = filho(dps, "serv");
+    let mut municipios = Vec::new();
+    for (c, n) in [
+        ("cLocEmi", "xLocEmi"),
+        ("cLocPrestacao", "xLocPrestacao"),
+        ("cLocIncid", "xLocIncid"),
+    ] {
+        let codigo = txt(dps, &[c])
+            .or_else(|| txt(inf, &[c]))
+            .or_else(|| serv.and_then(|s| txt(s, &["locPrest", c])));
+        if let (Some(codigo), Some(nome)) = (codigo, txt(inf, &[n])) {
+            municipios.push((codigo.to_owned(), nome.to_owned()));
+        }
+    }
+    let emit = filho(inf, "emit");
+    let valores = filho(inf, "valores");
+    let v = |nome: &str| valores.and_then(|v| txt(v, &[nome])).map(str::to_owned);
+    Sefin {
+        chave: inf
+            .attribute("Id")
+            .and_then(|i| i.strip_prefix("NFS"))
+            .map(str::to_owned),
+        numero: t(&["nNFSe"]),
+        dh_proc: t(&["dhProc"]),
+        c_stat: t(&["cStat"]),
+        amb_ger: t(&["ambGer"]),
+        x_loc_emi: t(&["xLocEmi"]),
+        c_loc_incid: t(&["cLocIncid"]),
+        municipios,
+        x_trib: t(&["xTribMun"]).or_else(|| t(&["xTribNac"])),
+        v_bc: v("vBC"),
+        p_aliq_aplic: v("pAliqAplic"),
+        v_issqn: v("vISSQN"),
+        v_total_ret: v("vTotalRet"),
+        v_liq: v("vLiq"),
+        tp_bm: v("tpBM"),
+        v_calc_bm: v("vCalcBM"),
+        v_deducoes: v("vCalcAjusteBCISSQN").or_else(|| v("vCalcDR")),
+        emit_documento: emit.and_then(documento),
+        emit: emit.map(dados_prestador),
+        endereco_emit: emit.and_then(|e| filho(e, "enderNac")).map(endereco_do_no),
+        ibscbs: filho(inf, "IBSCBS"),
+        x_out_inf: t(&["xOutInf"]),
+    }
+}
+
+fn sefin_da_previa<'a, 'i>(dps: Node<'a, 'i>, c: &Complemento) -> Sefin<'a, 'i> {
+    let x_loc_emi = txt(dps, &["cLocEmi"])
+        .and_then(|codigo| c.municipios.iter().find(|(k, _)| k == codigo))
+        .map(|(_, nome)| nome.clone());
+    Sefin {
+        chave: None,
+        numero: None,
+        dh_proc: None,
+        c_stat: None,
+        amb_ger: None,
+        x_loc_emi,
+        c_loc_incid: c.codigo_incidencia.clone(),
+        municipios: c.municipios.clone(),
+        x_trib: c.descricao_trib_nac.clone(),
+        v_bc: c.valores.base_calculo.clone(),
+        p_aliq_aplic: c.valores.aliquota.clone(),
+        v_issqn: c.valores.iss_apurado.clone(),
+        v_total_ret: c.valores.total_retido.clone(),
+        v_liq: c.valores.liquido.clone(),
+        tp_bm: None,
+        v_calc_bm: None,
+        v_deducoes: None,
+        emit_documento: None,
+        emit: Some(c.prestador.clone()),
+        endereco_emit: c.endereco_emit.clone(),
+        ibscbs: None,
+        x_out_inf: None,
+    }
+}
+
+/// Nomes de municípios conhecidos (o XML da DPS só traz o código).
 struct Municipios<'a> {
-    conhecidos: Vec<(&'a str, &'a str)>,
+    conhecidos: &'a [(String, String)],
 }
 
 impl Municipios<'_> {
     fn nome_uf(&self, codigo: &str) -> String {
         let uf = uf_do_ibge(codigo).unwrap_or("");
-        match self.conhecidos.iter().find(|(c, _)| *c == codigo) {
+        match self.conhecidos.iter().find(|(c, _)| c == codigo) {
             Some((_, nome)) => format!("{nome} / {uf}"),
             None => format!("{codigo} / {uf}"),
         }
@@ -329,12 +491,46 @@ fn documento(no: Node) -> Option<String> {
         .or_else(|| txt(no, &["cNaoNIF"]).map(|_| "NIF não informado".to_owned()))
 }
 
-fn endereco_texto(end: Node) -> Option<String> {
-    let partes: Vec<&str> = ["xLgr", "nro", "xCpl", "xBairro"]
-        .iter()
-        .filter_map(|t| txt(end, &[t]))
-        .collect();
+fn juntar_endereco<'a>(partes: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let partes: Vec<&str> = partes.into_iter().flatten().collect();
     (!partes.is_empty()).then(|| partes.join(", "))
+}
+
+fn endereco_texto(end: Node) -> Option<String> {
+    juntar_endereco(["xLgr", "nro", "xCpl", "xBairro"].map(|t| txt(end, &[t])))
+}
+
+fn endereco_do_no(end: Node) -> EnderecoEmit {
+    let t = |nome: &str| txt(end, &[nome]).map(str::to_owned);
+    EnderecoEmit {
+        logradouro: t("xLgr"),
+        numero: t("nro"),
+        complemento: t("xCpl"),
+        bairro: t("xBairro"),
+        codigo_municipio: t("cMun"),
+        uf: t("UF"),
+        cep: t("CEP"),
+    }
+}
+
+fn dados_prestador(no: Node) -> DadosPrestador {
+    let t = |nome: &str| txt(no, &[nome]).map(str::to_owned);
+    DadosPrestador {
+        nome: t("xNome"),
+        inscricao_municipal: t("IM"),
+        telefone: t("fone"),
+        email: t("email"),
+    }
+}
+
+/// Endereço do grupo `emit/enderNac` de uma NFS-e autorizada. `None` se o XML não abrir ou se o
+/// `emit` não tiver `enderNac` (endereço no exterior, nota antiga).
+pub fn endereco_do_emit(xml_nfse: &str) -> Option<EnderecoEmit> {
+    let doc = roxmltree::Document::parse(xml_nfse).ok()?;
+    let inf = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "infNFSe" && n.tag_name().namespace() == Some(NS))?;
+    em(inf, &["emit", "enderNac"]).map(endereco_do_no)
 }
 
 fn parte(no: Node, municipios: &Municipios) -> Parte {
@@ -366,37 +562,51 @@ fn parte(no: Node, municipios: &Municipios) -> Parte {
     }
 }
 
-/// Prestador: a DPS emitida pelo próprio prestador não traz nome nem endereço; vêm do grupo `emit`.
-fn prestador(prest: Node, emit: Option<Node>, municipios: &Municipios) -> Parte {
-    let mut p = parte(prest, municipios);
-    if let Some(emit) = emit {
-        let vazio = |s: &str| s == TRACO;
-        if vazio(&p.nome) {
-            p.nome = ou_traco(txt(emit, &["xNome"]).map(|n| limitar(n, 80)));
+/// Prestador: a DPS emitida pelo próprio prestador não traz nome nem endereço; vêm do grupo `emit`
+/// (na prévia, do cadastro e da última nota autorizada).
+fn prestador(prest: Option<Node>, sefin: &Sefin, municipios: &Municipios) -> Parte {
+    let mut p = match prest {
+        Some(prest) => parte(prest, municipios),
+        None => Parte {
+            documento: ou_traco(sefin.emit_documento.clone()),
+            inscricao_municipal: TRACO.into(),
+            telefone: TRACO.into(),
+            nome: TRACO.into(),
+            municipio_uf: TRACO.into(),
+            ibge_cep: TRACO.into(),
+            endereco: TRACO.into(),
+            email: TRACO.into(),
+        },
+    };
+    let Some(emit) = &sefin.emit else {
+        return p;
+    };
+    let vazio = |s: &str| s == TRACO;
+    if vazio(&p.nome) {
+        p.nome = ou_traco(emit.nome.as_deref().map(|n| limitar(n, 80)));
+    }
+    if vazio(&p.inscricao_municipal) {
+        p.inscricao_municipal = ou_traco(emit.inscricao_municipal.clone());
+    }
+    if vazio(&p.telefone) {
+        p.telefone = ou_traco(emit.telefone.clone());
+    }
+    if vazio(&p.email) {
+        p.email = ou_traco(emit.email.clone());
+    }
+    if let Some(end) = &sefin.endereco_emit {
+        if vazio(&p.endereco) {
+            p.endereco = ou_traco(end.texto().map(|e| limitar(&e, 80)));
         }
-        if vazio(&p.inscricao_municipal) {
-            p.inscricao_municipal = ou_traco(txt(emit, &["IM"]).map(str::to_owned));
+        if vazio(&p.municipio_uf) {
+            p.municipio_uf = ou_traco(end.codigo_municipio.as_deref().map(|c| municipios.nome_uf(c)));
         }
-        if vazio(&p.telefone) {
-            p.telefone = ou_traco(txt(emit, &["fone"]).map(str::to_owned));
-        }
-        if vazio(&p.email) {
-            p.email = ou_traco(txt(emit, &["email"]).map(str::to_owned));
-        }
-        if let Some(end) = filho(emit, "enderNac") {
-            if vazio(&p.endereco) {
-                p.endereco = ou_traco(endereco_texto(end).map(|e| limitar(&e, 80)));
-            }
-            if vazio(&p.municipio_uf) {
-                p.municipio_uf = ou_traco(txt(end, &["cMun"]).map(|c| municipios.nome_uf(c)));
-            }
-            if vazio(&p.ibge_cep) {
-                p.ibge_cep = format!(
-                    "{} / {}",
-                    txt(end, &["cMun"]).unwrap_or(TRACO),
-                    txt(end, &["CEP"]).map_or(TRACO.into(), cep)
-                );
-            }
+        if vazio(&p.ibge_cep) {
+            p.ibge_cep = format!(
+                "{} / {}",
+                end.codigo_municipio.as_deref().unwrap_or(TRACO),
+                end.cep.as_deref().map_or(TRACO.into(), cep)
+            );
         }
     }
     p
@@ -519,6 +729,7 @@ fn totais_aproximados(trib: Option<Node>) -> String {
     format!("{prefixo} não informados (Decreto 8.264/2014)")
 }
 
+/// DANFSe da NFS-e autorizada: a DPS dentro do `infNFSe` e o que a Sefin preencheu.
 pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
     let doc = roxmltree::Document::parse(xml)?;
     let inf = doc
@@ -526,45 +737,36 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
         .find(|n| n.tag_name().name() == "infNFSe" && n.tag_name().namespace() == Some(NS))
         .ok_or(ErroDados::Estrutura("infNFSe"))?;
     let dps = em(inf, &["DPS", "infDPS"]).ok_or(ErroDados::Estrutura("DPS/infDPS"))?;
-    let emit = filho(inf, "emit");
+    montar(dps, &sefin_da_nfse(inf, dps))
+}
+
+/// Prévia: o DANFSe montado a partir do XML da DPS, com o [`Complemento`] no lugar do que a Sefin
+/// preencheria. Número da NFS-e e da DPS, chave, processamento, situação, ambiente gerador e
+/// valores de IBS/CBS ficam em traço.
+pub fn ler_previa(xml_dps: &str, complemento: &Complemento) -> Result<Danfse, ErroDados> {
+    let doc = roxmltree::Document::parse(xml_dps)?;
+    let dps = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "infDPS" && n.tag_name().namespace() == Some(NS))
+        .ok_or(ErroDados::Estrutura("infDPS"))?;
+    let mut danfse = montar(dps, &sefin_da_previa(dps, complemento))?;
+    // O nDPS da prévia é provisório: o número só é reservado na emissão.
+    danfse.numero_dps = TRACO.to_owned();
+    Ok(danfse)
+}
+
+fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
     // Toda NFS-e tem `prest`; na falta, os dados do emitente bastam para o cabeçalho do prestador.
-    let prest = filho(dps, "prest").or(emit).ok_or(ErroDados::Estrutura("prest"))?;
-    let serv = filho(dps, "serv");
-    let valores_dps = filho(dps, "valores");
-    let trib = valores_dps.and_then(|v| filho(v, "trib"));
-    let trib_mun = trib.and_then(|t| filho(t, "tribMun"));
-    let trib_fed = trib.and_then(|t| filho(t, "tribFed"));
-    let piscofins = trib_fed.and_then(|t| filho(t, "piscofins"));
-    let valores_nfse = filho(inf, "valores");
-    let desc = valores_dps.and_then(|v| filho(v, "vDescCondIncond"));
-    let ibscbs_dps = filho(dps, "IBSCBS");
-    let ibscbs_nfse = filho(inf, "IBSCBS");
-
-    let mut conhecidos = Vec::new();
-    for (c, n) in [
-        ("cLocEmi", "xLocEmi"),
-        ("cLocPrestacao", "xLocPrestacao"),
-        ("cLocIncid", "xLocIncid"),
-    ] {
-        let codigo = txt(dps, &[c])
-            .or_else(|| txt(inf, &[c]))
-            .or_else(|| serv.and_then(|s| txt(s, &["locPrest", c])));
-        if let (Some(codigo), Some(nome)) = (codigo, txt(inf, &[n])) {
-            conhecidos.push((codigo, nome));
-        }
+    let prest = filho(dps, "prest");
+    if prest.is_none() && sefin.emit.is_none() {
+        return Err(ErroDados::Estrutura("prest"));
     }
-    let municipios = Municipios { conhecidos };
-
-    let c_trib_nac = serv.and_then(|s| txt(s, &["cServ", "cTribNac"]));
-    let uf_emitente = emit
-        .and_then(|e| txt(e, &["enderNac", "UF"]))
-        .or_else(|| txt(dps, &["cLocEmi"]).and_then(uf_do_ibge));
-    let municipio_cabecalho = if c_trib_nac.is_some_and(|c| c.starts_with("99")) {
-        None
-    } else {
-        txt(inf, &["xLocEmi"]).map(|m| limitar(&format!("Município: {m} / {}", uf_emitente.unwrap_or("")), 37))
+    let serv = filho(dps, "serv");
+    let ibscbs_dps = filho(dps, "IBSCBS");
+    let municipios = Municipios {
+        conhecidos: &sefin.municipios,
     };
-
+    let c_trib_nac = serv.and_then(|s| txt(s, &["cServ", "cTribNac"]));
     let competencia = txt(dps, &["dCompet"]);
     let ano_competencia: i32 = competencia
         .and_then(|c| c.get(0..4))
@@ -577,58 +779,137 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
         None if tomador.is_some() => Destinatario::ProprioTomador,
         None => Destinatario::NaoIdentificado,
     };
+    let (informacoes_complementares, totais_tributos) = complementares(dps, sefin);
 
-    let local_prestacao = serv.and_then(|s| filho(s, "locPrest")).map(|l| {
-        match (txt(l, &["cLocPrestacao"]), txt(l, &["cPaisPrestacao"])) {
+    let tp_amb = txt(dps, &["tpAmb"]);
+    Ok(Danfse {
+        homologacao: tp_amb == Some("2"),
+        municipio_cabecalho: municipio_cabecalho(dps, c_trib_nac, sefin),
+        ambiente_gerador: ou_traco(descricao(AMB_GER, sefin.amb_ger.as_deref())),
+        tipo_ambiente: ou_traco(descricao(TP_AMB, tp_amb)),
+        chave: ou_traco(sefin.chave.clone()),
+        numero: ou_traco(sefin.numero.clone()),
+        competencia: ou_traco(competencia.map(data)),
+        emissao_nfse: ou_traco(sefin.dh_proc.as_deref().map(data_hora)),
+        numero_dps: ou_traco(txt(dps, &["nDPS"]).map(str::to_owned)),
+        serie_dps: ou_traco(txt(dps, &["serie"]).map(str::to_owned)),
+        emissao_dps: ou_traco(txt(dps, &["dhEmi"]).map(data_hora)),
+        emitente: ou_traco(descricao(EMITENTE, txt(dps, &["tpEmit"]))),
+        situacao: ou_traco(descricao(SITUACAO, sefin.c_stat.as_deref()).map(|s| limitar(&s, 40))),
+        finalidade: ou_traco(
+            descricao(
+                FINALIDADE,
+                txt(dps, &["finNFSe"]).or_else(|| ibscbs_dps.and_then(|i| txt(i, &["finNFSe"]))),
+            )
+            .map(|s| limitar(&s, 40)),
+        ),
+        prestador: prestador(prest, sefin, &municipios),
+        simples_nacional: ou_traco(
+            descricao(SIMPLES, prest.and_then(|p| txt(p, &["regTrib", "opSimpNac"]))).map(|s| limitar(&s, 40)),
+        ),
+        regime_apuracao_sn: ou_traco(
+            descricao(APURACAO_SN, prest.and_then(|p| txt(p, &["regTrib", "regApTribSN"]))).map(|s| limitar(&s, 80)),
+        ),
+        tomador,
+        destinatario,
+        intermediario: filho(dps, "interm").map(|i| parte(i, &municipios)),
+        codigo_tributacao: ou_traco(c_trib_nac.map(|c| {
+            let mut s = codigo_trib_nac(c);
+            if let Some(m) = serv.and_then(|s| txt(s, &["cServ", "cTribMun"])) {
+                s.push_str(&format!(" / {m}"));
+            }
+            s
+        })),
+        nbs: ou_traco(serv.and_then(|s| txt(s, &["cServ", "cNBS"])).map(nbs)),
+        local_prestacao: ou_traco(local_prestacao(serv, &municipios).map(|l| limitar(&l, 42))),
+        descricao_codigo: ou_traco(sefin.x_trib.as_deref().map(|d| limitar(d, 170))),
+        // Inteira (até 2.000 caracteres, TSDesc2000): só `texto_livre` corta, se faltar espaço na página.
+        descricao_servico: ou_traco(serv.and_then(|s| txt(s, &["cServ", "xDescServ"])).map(str::to_owned)),
+        issqn: issqn(dps, prest, sefin, &municipios),
+        federal: federal(dps, ano_competencia),
+        ibs_cbs: ibs_cbs(ibscbs_dps, sefin),
+        totais: totais(dps, sefin),
+        informacoes_complementares,
+        totais_tributos,
+    })
+}
+
+fn municipio_cabecalho(dps: Node, c_trib_nac: Option<&str>, sefin: &Sefin) -> Option<String> {
+    if c_trib_nac.is_some_and(|c| c.starts_with("99")) {
+        return None;
+    }
+    let uf_emitente = sefin
+        .endereco_emit
+        .as_ref()
+        .and_then(|e| e.uf.as_deref())
+        .or_else(|| txt(dps, &["cLocEmi"]).and_then(uf_do_ibge));
+    sefin
+        .x_loc_emi
+        .as_deref()
+        .map(|m| limitar(&format!("Município: {m} / {}", uf_emitente.unwrap_or("")), 37))
+}
+
+fn local_prestacao(serv: Option<Node>, municipios: &Municipios) -> Option<String> {
+    serv.and_then(|s| filho(s, "locPrest"))
+        .map(|l| match (txt(l, &["cLocPrestacao"]), txt(l, &["cPaisPrestacao"])) {
             (Some(c), _) => format!("{} / BR", municipios.nome_uf(c)),
             (None, Some(p)) => p.to_owned(),
             _ => TRACO.to_owned(),
-        }
-    });
+        })
+}
 
+/// `None`: operação não sujeita ao ISSQN (nota 4).
+fn issqn(dps: Node, prest: Option<Node>, sefin: &Sefin, municipios: &Municipios) -> Option<Issqn> {
+    let valores_dps = filho(dps, "valores");
+    let trib_mun = em(dps, &["valores", "trib", "tribMun"]);
     let trib_issqn = trib_mun.and_then(|t| txt(t, &["tribISSQN"]));
-    let issqn = (trib_issqn != Some("4")).then(|| {
-        let incidencia = txt(inf, &["cLocIncid"])
-            .map(|c| format!("{} / BR", municipios.nome_uf(c)))
-            .or_else(|| trib_mun.and_then(|t| txt(t, &["cPaisResult"])).map(str::to_owned));
-        let reg_esp = txt(prest, &["regTrib", "regEspTrib"]);
-        let imunidade = trib_mun.and_then(|t| txt(t, &["tpImunidade"]));
-        let susp = trib_mun.and_then(|t| filho(t, "exigSusp"));
-        let beneficio = valores_nfse.and_then(|v| txt(v, &["tpBM"]));
-        let calc_bm = valores_nfse
-            .and_then(|v| txt(v, &["vCalcBM"]))
-            .or_else(|| trib_mun.and_then(|t| txt(t, &["BM", "vRedBCBM"])));
-        let deducoes = valores_nfse
-            .and_then(|v| txt(v, &["vCalcAjusteBCISSQN"]).or_else(|| txt(v, &["vCalcDR"])))
-            .or_else(|| {
-                valores_dps
-                    .and_then(|v| txt(v, &["vAjusteBC", "vAjusteBCISSQN"]).or_else(|| txt(v, &["vDedRed", "vDR"])))
-            });
-        let desc_incond = desc.and_then(|d| txt(d, &["vDescIncond"]));
-        Issqn {
-            tipo: ou_traco(descricao(TRIB_ISSQN, trib_issqn)),
-            municipio_incidencia: ou_traco(incidencia.map(|m| limitar(&m, 42))),
-            regime_especial: ou_traco(descricao(REG_ESP, reg_esp)),
-            imunidade: ou_traco(descricao(IMUNIDADE, imunidade).map(|d| limitar(&d, 40))),
-            suspensao: ou_traco(descricao(SUSPENSAO, susp.and_then(|s| txt(s, &["tpSusp"]))).map(|d| limitar(&d, 40))),
-            processo: ou_traco(susp.and_then(|s| txt(s, &["nProcesso"])).map(str::to_owned)),
-            beneficio: ou_traco(descricao(BENEFICIO, beneficio)),
-            calculo_beneficio: ou_traco(calc_bm.map(moeda)),
-            deducoes: ou_traco(deducoes.map(moeda)),
-            desconto_incondicionado: ou_traco(desc_incond.map(moeda)),
-            base_calculo: valor(valores_nfse, &["vBC"]),
-            aliquota: perc(valores_nfse, &["pAliqAplic"]),
-            retencao: ou_traco(descricao(
-                RETENCAO_ISSQN,
-                trib_mun.and_then(|t| txt(t, &["tpRetISSQN"])),
-            )),
-            apurado: valor(valores_nfse, &["vISSQN"]),
-            mostrar_regime: reg_esp.is_some_and(|r| r != "0") || imunidade.is_some() || susp.is_some(),
-            mostrar_beneficio: beneficio.is_some() || calc_bm.is_some() || deducoes.is_some() || desc_incond.is_some(),
-        }
+    if trib_issqn == Some("4") {
+        return None;
+    }
+    let incidencia = sefin
+        .c_loc_incid
+        .as_deref()
+        .map(|c| format!("{} / BR", municipios.nome_uf(c)))
+        .or_else(|| trib_mun.and_then(|t| txt(t, &["cPaisResult"])).map(str::to_owned));
+    let reg_esp = prest.and_then(|p| txt(p, &["regTrib", "regEspTrib"]));
+    let imunidade = trib_mun.and_then(|t| txt(t, &["tpImunidade"]));
+    let susp = trib_mun.and_then(|t| filho(t, "exigSusp"));
+    let beneficio = sefin.tp_bm.as_deref();
+    let calc_bm = sefin
+        .v_calc_bm
+        .as_deref()
+        .or_else(|| trib_mun.and_then(|t| txt(t, &["BM", "vRedBCBM"])));
+    let deducoes = sefin.v_deducoes.as_deref().or_else(|| {
+        valores_dps.and_then(|v| txt(v, &["vAjusteBC", "vAjusteBCISSQN"]).or_else(|| txt(v, &["vDedRed", "vDR"])))
     });
+    let desc_incond = valores_dps.and_then(|v| txt(v, &["vDescCondIncond", "vDescIncond"]));
+    Some(Issqn {
+        tipo: ou_traco(descricao(TRIB_ISSQN, trib_issqn)),
+        municipio_incidencia: ou_traco(incidencia.map(|m| limitar(&m, 42))),
+        regime_especial: ou_traco(descricao(REG_ESP, reg_esp)),
+        imunidade: ou_traco(descricao(IMUNIDADE, imunidade).map(|d| limitar(&d, 40))),
+        suspensao: ou_traco(descricao(SUSPENSAO, susp.and_then(|s| txt(s, &["tpSusp"]))).map(|d| limitar(&d, 40))),
+        processo: ou_traco(susp.and_then(|s| txt(s, &["nProcesso"])).map(str::to_owned)),
+        beneficio: ou_traco(descricao(BENEFICIO, beneficio)),
+        calculo_beneficio: ou_traco(calc_bm.map(moeda)),
+        deducoes: ou_traco(deducoes.map(moeda)),
+        desconto_incondicionado: ou_traco(desc_incond.map(moeda)),
+        base_calculo: ou_traco(sefin.v_bc.as_deref().map(moeda)),
+        aliquota: ou_traco(sefin.p_aliq_aplic.as_deref().map(percentual)),
+        retencao: ou_traco(descricao(
+            RETENCAO_ISSQN,
+            trib_mun.and_then(|t| txt(t, &["tpRetISSQN"])),
+        )),
+        apurado: ou_traco(sefin.v_issqn.as_deref().map(moeda)),
+        mostrar_regime: reg_esp.is_some_and(|r| r != "0") || imunidade.is_some() || susp.is_some(),
+        mostrar_beneficio: beneficio.is_some() || calc_bm.is_some() || deducoes.is_some() || desc_incond.is_some(),
+    })
+}
 
-    let federal = Federal {
+fn federal(dps: Node, ano_competencia: i32) -> Federal {
+    let trib_fed = em(dps, &["valores", "trib", "tribFed"]);
+    let piscofins = trib_fed.and_then(|t| filho(t, "piscofins"));
+    Federal {
         irrf: valor(trib_fed, &["vRetIRRF"]),
         previdenciaria: valor(trib_fed, &["vRetCP"]),
         sociais: valor(trib_fed, &["vRetCSLL"]),
@@ -639,12 +920,14 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
             piscofins.and_then(|p| txt(p, &["tpRetPisCofins"])),
         )),
         mostrar_pis_cofins: ano_competencia <= 2026,
-    };
+    }
+}
 
+fn ibs_cbs(ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
     // NT 009 subiu CST e cClassTrib para `trib`; antes ficavam em `trib/gIBSCBS`.
     let g = ibscbs_dps.and_then(|i| em(i, &["valores", "trib", "gIBSCBS"]).or_else(|| em(i, &["valores", "trib"])));
-    let iv = ibscbs_nfse.and_then(|i| filho(i, "valores"));
-    let tot = ibscbs_nfse.and_then(|i| filho(i, "totCIBS"));
+    let iv = sefin.ibscbs.and_then(|i| filho(i, "valores"));
+    let tot = sefin.ibscbs.and_then(|i| filho(i, "totCIBS"));
     let par = |a: String, b: String| {
         if a == TRACO && b == TRACO {
             TRACO.to_owned()
@@ -652,7 +935,7 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
             format!("{a} / {b}")
         }
     };
-    let ibs_cbs = IbsCbs {
+    IbsCbs {
         cst_class: match (
             g.and_then(|g| txt(g, &["CST"])),
             g.and_then(|g| txt(g, &["cClassTrib"])),
@@ -662,8 +945,14 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
         },
         indicador_local: match ibscbs_dps.and_then(|i| txt(i, &["cIndOp"])) {
             Some(op) => {
-                let cod = ibscbs_nfse.and_then(|i| txt(i, &["cLocalidadeIncid"])).unwrap_or(TRACO);
-                let nome = ibscbs_nfse.and_then(|i| txt(i, &["xLocalidadeIncid"])).unwrap_or(TRACO);
+                let cod = sefin
+                    .ibscbs
+                    .and_then(|i| txt(i, &["cLocalidadeIncid"]))
+                    .unwrap_or(TRACO);
+                let nome = sefin
+                    .ibscbs
+                    .and_then(|i| txt(i, &["xLocalidadeIncid"]))
+                    .unwrap_or(TRACO);
                 limitar(
                     &format!("{op} / {cod} / {nome} / {}", uf_do_ibge(cod).unwrap_or(TRACO)),
                     56,
@@ -697,8 +986,13 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
         aliquota_cbs: perc(iv, &["fed", "pCBS"]),
         aliq_efetiva_cbs: perc(iv, &["fed", "pAliqEfetCBS"]),
         valor_cbs: valor(tot, &["gCBS", "vCBS"]),
-    };
+    }
+}
 
+fn totais(dps: Node, sefin: &Sefin) -> Totais {
+    let valores_dps = filho(dps, "valores");
+    let desc = valores_dps.and_then(|v| filho(v, "vDescCondIncond"));
+    let tot = sefin.ibscbs.and_then(|i| filho(i, "totCIBS"));
     let total_ibs_cbs = match (
         tot.and_then(|t| txt(t, &["gIBS", "vIBSTot"])),
         tot.and_then(|t| txt(t, &["gCBS", "vCBS"])),
@@ -718,21 +1012,26 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
             moeda(&format!("{sinal}{}.{:02}", soma / 100, soma % 100))
         }
     };
-    let totais = Totais {
+    Totais {
         servico: valor(valores_dps, &["vServPrest", "vServ"]),
         desconto_incondicionado: valor(desc, &["vDescIncond"]),
         desconto_condicionado: valor(desc, &["vDescCond"]),
-        retencoes: valor(valores_nfse, &["vTotalRet"]),
-        liquido: valor(valores_nfse, &["vLiq"]),
+        retencoes: ou_traco(sefin.v_total_ret.as_deref().map(moeda)),
+        liquido: ou_traco(sefin.v_liq.as_deref().map(moeda)),
         total_ibs_cbs,
         liquido_com_ibs_cbs: valor(tot, &["vTotNF"]),
-    };
+    }
+}
 
+/// Texto das Informações Complementares e, à parte, os totais aproximados que o encerram.
+fn complementares(dps: Node, sefin: &Sefin) -> (String, String) {
+    let serv = filho(dps, "serv");
+    let ibscbs_dps = filho(dps, "IBSCBS");
     let info = serv.and_then(|s| filho(s, "infoCompl"));
-    let mut complementares: Vec<String> = Vec::new();
+    let mut partes: Vec<String> = Vec::new();
     let mut add = |rotulo: &str, v: Option<&str>| {
         if let Some(v) = v {
-            complementares.push(format!("{rotulo} {v}"));
+            partes.push(format!("{rotulo} {v}"));
         }
     };
     add("Inf. Cont.:", info.and_then(|i| txt(i, &["xInfComp"])));
@@ -758,75 +1057,18 @@ pub fn ler(xml: &str) -> Result<Danfse, ErroDados> {
         .unwrap_or_default();
     let itens = itens.join(", ");
     add("Item Ped.:", (!itens.is_empty()).then_some(itens.as_str()));
-    add("Inf. A. T. Mun.:", txt(inf, &["xOutInf"]));
-    let totais_tributos = totais_aproximados(trib);
+    add("Inf. A. T. Mun.:", sefin.x_out_inf.as_deref());
+    let totais_tributos = totais_aproximados(em(dps, &["valores", "trib"]));
     let resto = limitar(
-        &complementares.join(" | "),
+        &partes.join(" | "),
         1997usize.saturating_sub(totais_tributos.chars().count() + 3),
     );
-    let informacoes_complementares = if resto.is_empty() {
+    let texto = if resto.is_empty() {
         totais_tributos.clone()
     } else {
         format!("{resto} | {totais_tributos}")
     };
-
-    let tp_amb = txt(dps, &["tpAmb"]);
-    Ok(Danfse {
-        homologacao: tp_amb == Some("2"),
-        municipio_cabecalho,
-        ambiente_gerador: ou_traco(descricao(AMB_GER, txt(inf, &["ambGer"]))),
-        tipo_ambiente: ou_traco(descricao(TP_AMB, tp_amb)),
-        chave: ou_traco(
-            inf.attribute("Id")
-                .and_then(|i| i.strip_prefix("NFS"))
-                .map(str::to_owned),
-        ),
-        numero: ou_traco(txt(inf, &["nNFSe"]).map(str::to_owned)),
-        competencia: ou_traco(competencia.map(data)),
-        emissao_nfse: ou_traco(txt(inf, &["dhProc"]).map(data_hora)),
-        numero_dps: ou_traco(txt(dps, &["nDPS"]).map(str::to_owned)),
-        serie_dps: ou_traco(txt(dps, &["serie"]).map(str::to_owned)),
-        emissao_dps: ou_traco(txt(dps, &["dhEmi"]).map(data_hora)),
-        emitente: ou_traco(descricao(EMITENTE, txt(dps, &["tpEmit"]))),
-        situacao: ou_traco(descricao(SITUACAO, txt(inf, &["cStat"])).map(|s| limitar(&s, 40))),
-        finalidade: ou_traco(
-            descricao(
-                FINALIDADE,
-                txt(dps, &["finNFSe"]).or_else(|| ibscbs_dps.and_then(|i| txt(i, &["finNFSe"]))),
-            )
-            .map(|s| limitar(&s, 40)),
-        ),
-        prestador: prestador(prest, emit, &municipios),
-        simples_nacional: ou_traco(descricao(SIMPLES, txt(prest, &["regTrib", "opSimpNac"])).map(|s| limitar(&s, 40))),
-        regime_apuracao_sn: ou_traco(
-            descricao(APURACAO_SN, txt(prest, &["regTrib", "regApTribSN"])).map(|s| limitar(&s, 80)),
-        ),
-        tomador,
-        destinatario,
-        intermediario: filho(dps, "interm").map(|i| parte(i, &municipios)),
-        codigo_tributacao: ou_traco(c_trib_nac.map(|c| {
-            let mut s = codigo_trib_nac(c);
-            if let Some(m) = serv.and_then(|s| txt(s, &["cServ", "cTribMun"])) {
-                s.push_str(&format!(" / {m}"));
-            }
-            s
-        })),
-        nbs: ou_traco(serv.and_then(|s| txt(s, &["cServ", "cNBS"])).map(nbs)),
-        local_prestacao: ou_traco(local_prestacao.map(|l| limitar(&l, 42))),
-        descricao_codigo: ou_traco(
-            txt(inf, &["xTribMun"])
-                .or_else(|| txt(inf, &["xTribNac"]))
-                .map(|d| limitar(d, 170)),
-        ),
-        // Inteira (até 2.000 caracteres, TSDesc2000): só `texto_livre` corta, se faltar espaço na página.
-        descricao_servico: ou_traco(serv.and_then(|s| txt(s, &["cServ", "xDescServ"])).map(str::to_owned)),
-        issqn,
-        federal,
-        ibs_cbs,
-        totais,
-        informacoes_complementares,
-        totais_tributos,
-    })
+    (texto, totais_tributos)
 }
 
 #[cfg(test)]
@@ -861,6 +1103,155 @@ mod testes {
             .expect("fixação existe")
             .replace("\r\n", "\n");
         assert_eq!(atual, esperado, "o DANFSe da nota autorizada mudou");
+    }
+
+    const NFSE: &str = include_str!("../tests/fixtures/nfse-exemplo.xml");
+
+    /// A DPS do fixture, com prestação em São Paulo e grupo IBSCBS (NT 009).
+    fn dps_de_teste() -> String {
+        let inicio = NFSE.find("<DPS ").expect("DPS no fixture");
+        let fim = NFSE.find("</DPS>").expect("fim da DPS") + "</DPS>".len();
+        NFSE[inicio..fim]
+            .replace(
+                "<cLocPrestacao>3511102</cLocPrestacao>",
+                "<cLocPrestacao>3550308</cLocPrestacao>",
+            )
+            .replace(
+                "</valores></infDPS>",
+                "</valores><IBSCBS><indFinal>0</indFinal><cIndOp>030101</cIndOp><indDest>0</indDest>\
+                 <valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib>\
+                 </valores></IBSCBS></infDPS>",
+            )
+    }
+
+    fn complemento() -> Complemento {
+        Complemento {
+            prestador: DadosPrestador {
+                nome: Some("EMPRESA DO CADASTRO LTDA".into()),
+                inscricao_municipal: Some("12345".into()),
+                telefone: Some("1733334444".into()),
+                email: Some("contato@exemplo.com.br".into()),
+            },
+            endereco_emit: endereco_do_emit(NFSE),
+            municipios: vec![
+                ("3511102".into(), "Catanduva".into()),
+                ("3550308".into(), "São Paulo".into()),
+            ],
+            codigo_incidencia: Some("3511102".into()),
+            descricao_trib_nac: Some("Contabilidade, inclusive serviços técnicos e auxiliares.".into()),
+            valores: ValoresPrevia {
+                base_calculo: Some("1.00".into()),
+                aliquota: Some("2.00".into()),
+                iss_apurado: Some("0.02".into()),
+                total_retido: Some("0.00".into()),
+                liquido: Some("1.00".into()),
+            },
+            gerada_em: chrono::NaiveDate::from_ymd_opt(2026, 12, 2)
+                .and_then(|d| d.and_hms_opt(14, 30, 0))
+                .expect("data válida"),
+        }
+    }
+
+    #[test]
+    fn ler_previa_usa_os_nomes_do_complemento() {
+        let d = ler_previa(&dps_de_teste(), &complemento()).expect("prévia lida");
+        // CA9: município pela tabela IBGE e descrição do cTribNac por extenso.
+        assert_eq!(d.local_prestacao, "São Paulo / SP / BR");
+        assert_eq!(
+            d.descricao_codigo,
+            "Contabilidade, inclusive serviços técnicos e auxiliares."
+        );
+        assert_eq!(d.municipio_cabecalho.as_deref(), Some("Município: Catanduva / SP"));
+        let issqn = d.issqn.expect("operação tributável");
+        assert_eq!(issqn.municipio_incidencia, "Catanduva / SP / BR");
+        assert_eq!(issqn.base_calculo, "R$ 1,00");
+        assert_eq!(issqn.aliquota, "2,00%");
+        assert_eq!(issqn.apurado, "R$ 0,02");
+        assert_eq!(d.totais.retencoes, "R$ 0,00");
+        assert_eq!(d.totais.liquido, "R$ 1,00");
+        // Da DPS, como no DANFSe da nota autorizada.
+        assert_eq!(d.tomador.expect("tomador").nome, "CLIENTE EXEMPLO LTDA");
+        assert_eq!(d.descricao_servico, "SERVIÇOS CONTÁBEIS REFERENTE A 09/2026");
+        assert_eq!(d.totais.servico, "R$ 1,00");
+        assert_eq!(d.serie_dps, "1");
+        assert_eq!(d.competencia, "16/10/2026");
+    }
+
+    #[test]
+    fn ler_previa_deixa_em_traco_o_que_so_a_sefin_preenche() {
+        let d = ler_previa(&dps_de_teste(), &complemento()).expect("prévia lida");
+        // R5
+        for campo in [
+            &d.chave,
+            &d.numero,
+            &d.numero_dps,
+            &d.emissao_nfse,
+            &d.situacao,
+            &d.ambiente_gerador,
+        ] {
+            assert_eq!(campo, TRACO);
+        }
+        // CA11 / R10: CST e cClassTrib da DPS; valores de IBS/CBS em traço.
+        assert_eq!(d.ibs_cbs.cst_class, "000 / 000001");
+        assert!(d.ibs_cbs.indicador_local.starts_with("030101 / "));
+        for campo in [
+            &d.ibs_cbs.base_calculo,
+            &d.ibs_cbs.aliq_efetiva_mun,
+            &d.ibs_cbs.valor_mun,
+            &d.ibs_cbs.valor_uf,
+            &d.ibs_cbs.total_ibs,
+            &d.ibs_cbs.valor_cbs,
+            &d.totais.total_ibs_cbs,
+            &d.totais.liquido_com_ibs_cbs,
+        ] {
+            assert_eq!(campo, TRACO);
+        }
+        assert!(!d.informacoes_complementares.contains("Inf. A. T. Mun."));
+    }
+
+    #[test]
+    fn ler_previa_prestador_do_cadastro_e_endereco_do_emit() {
+        let d = ler_previa(&dps_de_teste(), &complemento()).expect("prévia lida");
+        assert_eq!(d.prestador.nome, "EMPRESA DO CADASTRO LTDA");
+        assert_eq!(d.prestador.documento, "11.222.333/0001-81");
+        assert_eq!(d.prestador.endereco, "AVENIDA EXEMPLO, 100, CENTRO");
+        assert_eq!(d.prestador.municipio_uf, "Catanduva / SP");
+        assert_eq!(d.prestador.ibge_cep, "3511102 / 15.800-000");
+
+        let sem_nota = Complemento {
+            endereco_emit: None,
+            ..complemento()
+        };
+        let d = ler_previa(&dps_de_teste(), &sem_nota).expect("prévia lida");
+        assert_eq!(d.prestador.nome, "EMPRESA DO CADASTRO LTDA");
+        assert_eq!(d.prestador.endereco, TRACO);
+        assert_eq!(d.prestador.municipio_uf, TRACO);
+    }
+
+    #[test]
+    fn ler_previa_sem_infdps_e_erro() {
+        assert!(matches!(
+            ler_previa("<a/>", &complemento()),
+            Err(ErroDados::Estrutura("infDPS"))
+        ));
+    }
+
+    #[test]
+    fn endereco_do_emit_com_e_sem_endernac() {
+        let e = endereco_do_emit(NFSE).expect("enderNac no fixture");
+        assert_eq!(e.logradouro.as_deref(), Some("AVENIDA EXEMPLO"));
+        assert_eq!(e.numero.as_deref(), Some("100"));
+        assert_eq!(e.complemento, None);
+        assert_eq!(e.bairro.as_deref(), Some("CENTRO"));
+        assert_eq!(e.codigo_municipio.as_deref(), Some("3511102"));
+        assert_eq!(e.uf.as_deref(), Some("SP"));
+        assert_eq!(e.cep.as_deref(), Some("15800000"));
+
+        let inicio = NFSE.find("<enderNac>").expect("enderNac");
+        let fim = NFSE.find("</enderNac>").expect("fim") + "</enderNac>".len();
+        let sem = format!("{}{}", &NFSE[..inicio], &NFSE[fim..]);
+        assert_eq!(endereco_do_emit(&sem), None);
+        assert_eq!(endereco_do_emit("não é xml"), None);
     }
 
     #[test]
