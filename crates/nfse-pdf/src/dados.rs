@@ -1072,7 +1072,7 @@ fn complementares(dps: Node, sefin: &Sefin) -> (String, String) {
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
 
     #[test]
@@ -1108,7 +1108,7 @@ mod testes {
     const NFSE: &str = include_str!("../tests/fixtures/nfse-exemplo.xml");
 
     /// A DPS do fixture, com prestação em São Paulo e grupo IBSCBS (NT 009).
-    fn dps_de_teste() -> String {
+    pub(crate) fn dps_de_teste() -> String {
         let inicio = NFSE.find("<DPS ").expect("DPS no fixture");
         let fim = NFSE.find("</DPS>").expect("fim da DPS") + "</DPS>".len();
         NFSE[inicio..fim]
@@ -1124,7 +1124,7 @@ mod testes {
             )
     }
 
-    fn complemento() -> Complemento {
+    pub(crate) fn complemento() -> Complemento {
         Complemento {
             prestador: DadosPrestador {
                 nome: Some("EMPRESA DO CADASTRO LTDA".into()),

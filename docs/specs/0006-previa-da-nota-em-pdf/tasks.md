@@ -14,7 +14,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `dados::testes::ler_previa_*` (CA9: município e descrição do `cTribNac`; CA11: CST e `cClassTrib` presentes, IBS/CBS "-"; R5: número, chave e situação "-"), `dados::testes::endereco_do_emit_*` (com e sem `enderNac`); a fixação da T1 continua verde
   - Verificar: `just test -p nfse-pdf`
 
-- [ ] **T3** — Desenho da prévia e `gerar_previa`
+- [x] **T3** — Desenho da prévia e `gerar_previa`
   - Requisitos: R4, R5, R6
   - Arquivos: `crates/nfse-pdf/src/lib.rs`, `crates/nfse-pdf/src/testes.rs`
   - Teste: `testes::previa_*`

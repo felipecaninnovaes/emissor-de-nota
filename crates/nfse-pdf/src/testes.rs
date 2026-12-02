@@ -138,3 +138,102 @@ fn corte_das_informacoes_complementares_preserva_os_totais() {
     // O que cabe não muda.
     assert_eq!(linhas_que_cabem(&f, fim, Some(fim), largura, 4), vec![fim.to_owned()]);
 }
+
+// ---------- prévia (spec 0006) ----------
+
+use dados::testes::{complemento, dps_de_teste};
+
+fn previa(xml_dps: &str) -> (Vec<u8>, Registro) {
+    let c = complemento();
+    let d = dados::ler_previa(xml_dps, &c).unwrap();
+    renderizar(
+        &d,
+        &Opcoes::default(),
+        &fontes(),
+        Modo::Previa { gerada_em: c.gerada_em },
+    )
+    .unwrap()
+}
+
+fn texto(registro: &Registro) -> String {
+    registro.textos.join(" ")
+}
+
+#[test]
+fn previa_gera_pdf_com_os_dados_da_dps() {
+    // CA4
+    let (pdf, registro) = previa(&dps_de_teste());
+    assert!(pdf.starts_with(b"%PDF-"));
+    let t = texto(&registro);
+    assert!(t.contains("CLIENTE EXEMPLO LTDA"), "tomador");
+    assert!(t.contains("SERVIÇOS CONTÁBEIS REFERENTE A 09/2026"), "descrição");
+    assert!(t.contains("R$ 1,00"), "valor do serviço");
+    // A entrada pública gera o mesmo PDF.
+    let publico = gerar_previa(&dps_de_teste(), &complemento(), &Opcoes::default(), &fontes()).unwrap();
+    assert!(publico.starts_with(b"%PDF-"));
+}
+
+#[test]
+fn previa_marcada_como_sem_valor_fiscal() {
+    // CA5
+    let (_, registro) = previa(&dps_de_teste());
+    assert!(registro.textos.iter().any(|t| t == "PRÉVIA"), "marca d'água");
+    assert!(texto(&registro).contains("sem valor fiscal"));
+    assert!(
+        !registro.textos.iter().any(|t| t.contains("DANFSe")),
+        "título do DANFSe"
+    );
+    assert!(!registro.textos.iter().any(|t| t.contains("Documento Auxiliar")));
+    assert!(!texto(&registro).contains("autenticidade"), "aviso do QR");
+    assert!(!registro.qr, "a prévia não leva QR code");
+}
+
+#[test]
+fn previa_rodape_com_data_e_aviso() {
+    // CA6
+    let (_, registro) = previa(&dps_de_teste());
+    let t = texto(&registro);
+    assert!(
+        t.contains(
+            "Prévia gerada em 02/12/2026 14:30. Documento sem valor fiscal; valores estimados. \
+             Os valores definitivos são os da NFS-e autorizada pela Sefin."
+        ),
+        "{t}"
+    );
+}
+
+#[test]
+fn previa_sem_tomador() {
+    let dps = dps_de_teste();
+    let inicio = dps.find("<toma>").unwrap();
+    let fim = dps.find("</toma>").unwrap() + "</toma>".len();
+    let sem = format!("{}{}", &dps[..inicio], &dps[fim..]);
+    let (pdf, registro) = previa(&sem);
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert!(texto(&registro).contains("TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-E"));
+}
+
+#[test]
+fn previa_com_descricao_de_2000_caracteres() {
+    let descricao: String = "Serviço prestado no veículo placa ABC1D23 R$ 100,00 - "
+        .chars()
+        .cycle()
+        .take(2000)
+        .collect();
+    let dps = dps_de_teste().replace("SERVIÇOS CONTÁBEIS REFERENTE A 09/2026", &descricao);
+    let (pdf, registro) = previa(&dps);
+    assert!(pdf.starts_with(b"%PDF-"));
+    // O rodapé continua inteiro, mesmo com a descrição ocupando o espaço livre.
+    assert!(texto(&registro).contains("Prévia gerada em 02/12/2026 14:30."));
+}
+
+#[test]
+fn danfse_continua_com_qr_e_titulo() {
+    let d = dados::ler(NFSE).unwrap();
+    let (_, registro) = renderizar(&d, &Opcoes::default(), &fontes(), Modo::Nfse).unwrap();
+    assert!(registro.qr);
+    assert!(registro.textos.iter().any(|t| t == "DANFSe v2.0"));
+    assert!(texto(&registro).contains("autenticidade"));
+    assert!(!registro.textos.iter().any(|t| t == "PRÉVIA"));
+    assert!(!texto(&registro).contains("Prévia gerada em"));
+}

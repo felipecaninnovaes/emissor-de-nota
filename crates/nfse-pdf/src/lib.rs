@@ -3,6 +3,10 @@
 //! Página única A4 retrato, posições e tamanhos do item 2.4.5 da NT, fontes do item 2.4,
 //! QR Code de consulta pública, supressões dos itens 2.3 e marca d'água de cancelada/substituída.
 //! O bloco opcional de canhoto não é impresso; o espaço vai para "Informações Complementares".
+//!
+//! A prévia ([`gerar_previa`]) usa o mesmo leiaute a partir da DPS, sem QR code nem chave, com o
+//! título "Prévia da NFS-e — sem valor fiscal", a marca d'água "PRÉVIA" e um rodapé com a data
+//! de geração.
 
 pub mod dados;
 pub mod fontes;
@@ -79,9 +83,25 @@ fn c<'a>(de: usize, ate: usize, rotulo: &'a str, valor: &'a str) -> Celula<'a> {
     }
 }
 
+/// O que o DANFSe está desenhando: a NFS-e autorizada ou a prévia da DPS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Modo {
+    Nfse,
+    Previa { gerada_em: chrono::NaiveDateTime },
+}
+
+/// Textos escritos e se o QR foi desenhado: os testes conferem o desenho por aqui, porque o PDF
+/// sai com as fontes subconjuntadas e o conteúdo comprimido.
+#[derive(Debug, Default)]
+pub(crate) struct Registro {
+    pub(crate) textos: Vec<String>,
+    pub(crate) qr: bool,
+}
+
 struct Pintor<'s, 'f> {
     s: Surface<'s>,
     f: &'f Fontes,
+    registro: Registro,
 }
 
 impl Pintor<'_, '_> {
@@ -125,6 +145,7 @@ impl Pintor<'_, '_> {
         if texto.is_empty() {
             return;
         }
+        self.registro.textos.push(texto.to_owned());
         self.s.draw_text(
             Point::from_xy(x * CM, base * CM),
             fonte.krilla.clone(),
@@ -341,10 +362,11 @@ fn desenhar_qr(p: &mut Pintor, x: f32, y: f32, lado: f32, conteudo: &str) -> Res
         p.preto();
         p.s.draw_path(&caminho);
     }
+    p.registro.qr = true;
     Ok(())
 }
 
-fn cabecalho(p: &mut Pintor, d: &Danfse, logo: Option<&[u8]>) {
+fn cabecalho(p: &mut Pintor, d: &Danfse, logo: Option<&[u8]>, modo: Modo) {
     p.retangulo(COL[0], 0.30, LARGURA, 1.16, Some(CINZA_CLARO), Some(0.5));
     p.retangulo(5.41, 0.30, 10.19, 1.16, None, Some(0.5));
 
@@ -368,8 +390,15 @@ fn cabecalho(p: &mut Pintor, d: &Danfse, logo: Option<&[u8]>) {
     }
 
     let negrito = p.f.titulo_negrito.clone();
-    p.texto_centralizado(5.41, 10.19, 0.68, &negrito, 9.0, "DANFSe v2.0");
-    p.texto_centralizado(5.41, 10.19, 1.02, &negrito, 9.0, "Documento Auxiliar da NFS-e");
+    match modo {
+        Modo::Nfse => {
+            p.texto_centralizado(5.41, 10.19, 0.68, &negrito, 9.0, "DANFSe v2.0");
+            p.texto_centralizado(5.41, 10.19, 1.02, &negrito, 9.0, "Documento Auxiliar da NFS-e");
+        }
+        Modo::Previa { .. } => {
+            p.texto_centralizado(5.41, 10.19, 0.85, &negrito, 9.0, "Prévia da NFS-e — sem valor fiscal");
+        }
+    }
     if d.homologacao {
         p.preencher(rgb::Color::new(255, 0, 0).into());
         p.texto_centralizado(5.41, 10.19, 1.36, &negrito, 9.0, "NFS-e SEM VALIDADE JURÍDICA");
@@ -385,7 +414,7 @@ fn cabecalho(p: &mut Pintor, d: &Danfse, logo: Option<&[u8]>) {
     p.texto(15.70, 1.40, &conteudo, 6.0, &d.tipo_ambiente);
 }
 
-fn identificacao(p: &mut Pintor, d: &Danfse) -> Result<(), ErroPdf> {
+fn identificacao(p: &mut Pintor, d: &Danfse, modo: Modo) -> Result<(), ErroPdf> {
     p.retangulo(COL[0], 1.48, LARGURA, 2.84, None, Some(0.5));
     p.celula(
         0.30,
@@ -420,6 +449,10 @@ fn identificacao(p: &mut Pintor, d: &Danfse) -> Result<(), ErroPdf> {
             p.celula(COL[j], y, COL[j + 1] - COL[j], 0.69, rotulo, valor, *fundo, 7.0);
         }
     }
+    if modo != Modo::Nfse {
+        // A prévia não tem chave: nada de QR nem de aviso de autenticidade.
+        return Ok(());
+    }
     desenhar_qr(p, 17.48, 1.67, 1.52, &format!("{URL_CONSULTA}{}", d.chave))?;
     let f = p.f.conteudo.clone();
     let aviso = "A autenticidade desta NFS-e pode ser verificada pela leitura deste código QR ou pela consulta da chave de acesso no portal nacional da NFS-e";
@@ -436,6 +469,7 @@ fn marca_dagua(p: &mut Pintor, texto: &str) {
     let (cx, cy) = (10.5 * CM, 14.85 * CM);
     p.preencher(luma::Color::new(CINZA_MARCA).into());
     p.s.push_transform(&Transform::from_rotate_at(-45.0, cx, cy));
+    p.registro.textos.push(texto.to_owned());
     p.s.draw_text(
         Point::from_xy(cx - largura / 2.0, cy + tamanho * 0.35),
         f.krilla.clone(),
@@ -448,22 +482,43 @@ fn marca_dagua(p: &mut Pintor, texto: &str) {
     p.preto();
 }
 
+/// Altura do rodapé da prévia (cm), dentro da borda da página.
+const RODAPE_PREVIA: f32 = 0.62;
+
+/// Rodapé da prévia: data e hora de geração e o aviso de valores estimados (R6).
+fn rodape_previa(p: &mut Pintor, gerada_em: chrono::NaiveDateTime) {
+    let y = RODAPE - RODAPE_PREVIA;
+    p.retangulo(COL[0], y, LARGURA, RODAPE_PREVIA, Some(CINZA_CLARO), Some(0.5));
+    let aviso = format!(
+        "Prévia gerada em {}. Documento sem valor fiscal; valores estimados. \
+         Os valores definitivos são os da NFS-e autorizada pela Sefin.",
+        gerada_em.format("%d/%m/%Y %H:%M")
+    );
+    let f = p.f.titulo_negrito.clone();
+    for (i, l) in quebrar(&f, 7.0, &aviso, LARGURA - 0.16).iter().take(2).enumerate() {
+        p.texto_centralizado(COL[0], LARGURA, y + 0.26 + i as f32 * 0.26, &f, 7.0, l);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn desenhar(
     p: &mut Pintor,
     d: &Danfse,
     opcoes: &Opcoes,
+    modo: Modo,
     inicio: f32,
     altura_desc: f32,
     altura_info: f32,
 ) -> Result<(), ErroPdf> {
     // Marca d'água primeiro, para ficar atrás do conteúdo.
-    match opcoes.situacao {
-        Situacao::Normal => {}
-        Situacao::Cancelada => marca_dagua(p, "CANCELADA"),
-        Situacao::Substituida => marca_dagua(p, "SUBSTITUÍDA"),
+    match (modo, opcoes.situacao) {
+        (Modo::Previa { .. }, _) => marca_dagua(p, "PRÉVIA"),
+        (Modo::Nfse, Situacao::Normal) => {}
+        (Modo::Nfse, Situacao::Cancelada) => marca_dagua(p, "CANCELADA"),
+        (Modo::Nfse, Situacao::Substituida) => marca_dagua(p, "SUBSTITUÍDA"),
     }
-    cabecalho(p, d, opcoes.logo_png.as_deref());
-    identificacao(p, d)?;
+    cabecalho(p, d, opcoes.logo_png.as_deref(), modo);
+    identificacao(p, d, modo)?;
 
     let mut y = inicio;
     y = parte_completa(p, y, "PRESTADOR / FORNECEDOR", &d.prestador, true);
@@ -692,6 +747,10 @@ fn desenhar(
         Some(&d.totais_tributos),
     );
 
+    if let Modo::Previa { gerada_em } = modo {
+        rodape_previa(p, gerada_em);
+    }
+
     // Borda da página: 1 ponto.
     p.retangulo(COL[0], 0.30, LARGURA, RODAPE - 0.30, None, Some(1.0));
 
@@ -701,7 +760,31 @@ fn desenhar(
 /// Gera o PDF do DANFSe a partir do XML da NFS-e autorizada.
 pub fn gerar_danfse(xml: &str, opcoes: &Opcoes, fontes: &Fontes) -> Result<Vec<u8>, ErroPdf> {
     let d = dados::ler(xml)?;
+    Ok(renderizar(&d, opcoes, fontes, Modo::Nfse)?.0)
+}
 
+/// Gera a prévia da NFS-e (sem valor fiscal) a partir do XML da DPS e do que a Sefin preencheria.
+/// `opcoes.situacao` é ignorada: a prévia sempre leva a marca d'água "PRÉVIA".
+pub fn gerar_previa(
+    xml_dps: &str,
+    complemento: &dados::Complemento,
+    opcoes: &Opcoes,
+    fontes: &Fontes,
+) -> Result<Vec<u8>, ErroPdf> {
+    let d = dados::ler_previa(xml_dps, complemento)?;
+    let modo = Modo::Previa {
+        gerada_em: complemento.gerada_em,
+    };
+    Ok(renderizar(&d, opcoes, fontes, modo)?.0)
+}
+
+/// Desenha o DANFSe em página única e devolve o PDF com o [`Registro`] do que foi escrito.
+pub(crate) fn renderizar(
+    d: &Danfse,
+    opcoes: &Opcoes,
+    fontes: &Fontes,
+    modo: Modo,
+) -> Result<(Vec<u8>, Registro), ErroPdf> {
     // Alturas: blocos fixos primeiro; "Descrição do Serviço" e "Informações Complementares" dividem o resto.
     let tres = 3.0 * LINHA;
     let mut fixo = 4.0 * LINHA; // prestador
@@ -719,6 +802,9 @@ pub fn gerar_danfse(xml: &str, opcoes: &Opcoes, fontes: &Fontes) -> Result<Vec<u
     };
     fixo += LINHA * (1 + d.federal.mostrar_pis_cofins as u8) as f32;
     fixo += 4.0 * LINHA + 2.0 * LINHA_TOTAIS + 0.39;
+    if modo != Modo::Nfse {
+        fixo += RODAPE_PREVIA;
+    }
     let inicio = 4.34;
     let disponivel = RODAPE - inicio - fixo;
     let largura_texto = LARGURA - 0.16;
@@ -742,15 +828,17 @@ pub fn gerar_danfse(xml: &str, opcoes: &Opcoes, fontes: &Fontes) -> Result<Vec<u
         let mut p = Pintor {
             s: pagina.surface(),
             f: fontes,
+            registro: Registro::default(),
         };
         p.preto();
-        let r = desenhar(&mut p, &d, opcoes, inicio, altura_desc, altura_info);
+        let r = desenhar(&mut p, d, opcoes, modo, inicio, altura_desc, altura_info);
         p.s.finish();
-        r
+        r.map(|()| p.registro)
     };
     pagina.finish();
-    resultado?;
-    documento.finish().map_err(|e| ErroPdf::Pdf(format!("{e:?}")))
+    let registro = resultado?;
+    let pdf = documento.finish().map_err(|e| ErroPdf::Pdf(format!("{e:?}")))?;
+    Ok((pdf, registro))
 }
 
 #[cfg(test)]
