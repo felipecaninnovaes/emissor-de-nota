@@ -845,6 +845,24 @@ mod testes {
         assert_eq!(moeda("-0.05"), "R$ -0,05");
     }
 
+    /// Fixação do DANFSe da nota autorizada (CA12 da spec 0006): o `Debug` do `Danfse` lido do
+    /// fixture tem de continuar igual ao gravado. Para regravar depois de uma mudança
+    /// intencional, rode com `NFSE_PDF_REGRAVAR_FIXACAO=1` e confira o diff.
+    #[test]
+    fn danfse_da_nfse_exemplo_nao_muda() {
+        let caminho = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/nfse-exemplo.danfse.txt");
+        let xml = include_str!("../tests/fixtures/nfse-exemplo.xml");
+        let atual = format!("{:#?}\n", ler(xml).expect("fixture lido"));
+        if std::env::var_os("NFSE_PDF_REGRAVAR_FIXACAO").is_some() {
+            std::fs::write(caminho, &atual).expect("fixação gravada");
+        }
+        // Com core.autocrlf, o checkout no Windows traz o arquivo com CRLF.
+        let esperado = std::fs::read_to_string(caminho)
+            .expect("fixação existe")
+            .replace("\r\n", "\n");
+        assert_eq!(atual, esperado, "o DANFSe da nota autorizada mudou");
+    }
+
     #[test]
     fn formatos() {
         assert_eq!(cnpj("11222333000181"), "11.222.333/0001-81");
