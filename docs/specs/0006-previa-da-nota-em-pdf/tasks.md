@@ -8,7 +8,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `dados::testes::danfse_da_nfse_exemplo_nao_muda`
   - Verificar: `just test -p nfse-pdf`
 
-- [ ] **T2** — `dados`: camada `Sefin`, `montar` e `ler_previa`
+- [x] **T2** — `dados`: camada `Sefin`, `montar` e `ler_previa`
   - Requisitos: R4, R5, R7, R8, R10, R11
   - Arquivos: `crates/nfse-pdf/src/dados.rs`
   - Teste: `dados::testes::ler_previa_*` (CA9: município e descrição do `cTribNac`; CA11: CST e `cClassTrib` presentes, IBS/CBS "-"; R5: número, chave e situação "-"), `dados::testes::endereco_do_emit_*` (com e sem `enderNac`); a fixação da T1 continua verde
@@ -66,3 +66,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T2: o `Complemento` ganhou `codigo_incidencia` (a DPS não traz `cLocIncid`; o emissor informa o município de incidência para a R8), e o prestador vai em `DadosPrestador`. A prévia também deixa o nDPS em "-" (R5).
