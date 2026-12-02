@@ -1,0 +1,68 @@
+# 0006 — Tarefas
+
+Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
+
+- [x] **T1** — Fixar o DANFSe atual antes da refatoração
+  - Requisitos: — (CA12)
+  - Arquivos: `crates/nfse-pdf/src/dados.rs`, `crates/nfse-pdf/tests/fixtures/nfse-exemplo.danfse.txt`
+  - Teste: `dados::testes::danfse_da_nfse_exemplo_nao_muda`
+  - Verificar: `just test -p nfse-pdf`
+
+- [ ] **T2** — `dados`: camada `Sefin`, `montar` e `ler_previa`
+  - Requisitos: R4, R5, R7, R8, R10, R11
+  - Arquivos: `crates/nfse-pdf/src/dados.rs`
+  - Teste: `dados::testes::ler_previa_*` (CA9: município e descrição do `cTribNac`; CA11: CST e `cClassTrib` presentes, IBS/CBS "-"; R5: número, chave e situação "-"), `dados::testes::endereco_do_emit_*` (com e sem `enderNac`); a fixação da T1 continua verde
+  - Verificar: `just test -p nfse-pdf`
+
+- [ ] **T3** — Desenho da prévia e `gerar_previa`
+  - Requisitos: R4, R5, R6
+  - Arquivos: `crates/nfse-pdf/src/lib.rs`, `crates/nfse-pdf/src/testes.rs`
+  - Teste: `testes::previa_*`
+    - CA4: `%PDF-`; tomador, descrição e valor no registro
+    - CA5: "PRÉVIA" e "sem valor fiscal", sem "DANFSe v2.0" nem o aviso de autenticidade, QR não desenhado
+    - CA6: rodapé com a data e hora dadas e o aviso
+    - sem tomador e com descrição de 2.000 caracteres
+    - o DANFSe continua com QR
+  - Verificar: `just test -p nfse-pdf`
+
+- [ ] **T4** — `valores::estimar`, usado pela revisão e por `valor_liquido`
+  - Requisitos: R9
+  - Arquivos: `crates/nfse-emissor/src/valores.rs`, `crates/nfse-emissor/src/lib.rs`, `crates/nfse-emissor/src/montagem.rs`, `crates/app/src/comandos/emissao.rs`
+  - Teste: `valores::testes::*` (CA10: ISS retido, retenções federais, desconto incondicionado, Simples com ISS no DAS); testes de `montagem` sobre `{valor_liquido}` continuam verdes
+  - Verificar: `just test -p nfse-emissor` e `just test -p emissor-nfse`
+
+- [ ] **T5** — `ultima_nfse_autorizada` e `Emissor::previa_pdf`
+  - Requisitos: R2, R7, R8, R11
+  - Arquivos: `crates/nfse-db/src/dps.rs`, `crates/nfse-emissor/src/previa.rs`, `crates/nfse-emissor/src/lib.rs`, `crates/nfse-emissor/src/testes.rs`
+  - Teste: `testes::previa_*`
+    - CA2: número, DPS, notas e auditoria iguais e Sefin sem chamada
+    - CA7: endereço do `emit`; sem nota, "-"
+    - CA8: nota só no outro ambiente, "-"
+    - CA4: NT 004 e NT 009
+    - emissor sem pasta de saída
+  - Verificar: `just test -p nfse-db` e `just test -p nfse-emissor previa`
+
+- [ ] **T6** — Comando `gerar_previa_pdf`
+  - Requisitos: R2, R3
+  - Arquivos: `crates/app/src/comandos/emissao.rs`, `crates/app/src/comandos/dialogo.rs`, `crates/app/src/main.rs`
+  - Teste: `comandos::emissao::testes::nome_sugerido` (CNPJ, CPF, `sem-tomador`, data)
+  - Verificar: `just test -p emissor-nfse`
+
+- [ ] **T7** — Interface, CHANGELOG e documentação
+  - Requisitos: R1, R3
+  - Arquivos: `crates/app/ui/index.html`, `crates/app/ui/js/emitir.js`, `CHANGELOG.md`, `docs/usuario.md`, `docs/fiscal.md`
+  - Teste: manual no app (`just run`; sem emissão):
+    - CA1: com erro de conferência, "Prévia em PDF" fica desabilitado
+    - CA3: cancelar o "Salvar como" não grava nada nem mostra erro
+    - prévia gravada e aberta no visualizador; nome sugerido com o documento do tomador ou `sem-tomador`
+    - pedido alterado depois da revisão passa pela mesma guarda do "Confirmar emissão"
+    - duas prévias seguidas com pedidos diferentes refletem cada pedido
+  - Verificar: `just check`
+
+- [ ] **T8** — Fechamento da spec
+  - Requisitos: —
+  - Arquivos: `docs/specs/0006-previa-da-nota-em-pdf/spec.md` (status `implementada`, histórico), `docs/arquitetura.md` (o `nfse-pdf` lê DPS + `Complemento`; fluxo da prévia)
+  - Verificar: `just check`
+
+## Notas de desvio
+<!-- T#: o que mudou em relação ao plano e por quê -->
