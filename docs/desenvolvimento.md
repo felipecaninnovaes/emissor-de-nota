@@ -24,7 +24,7 @@ A toolchain fica em `.devbox/virtenv/rustup`. O `compose.yaml` da raiz é só de
 
 ## Pré-requisitos sem Devbox
 
-- Rust na versão de `rust-toolchain.toml` (o rustup instala sozinho). A versão mínima suportada é a 1.88 (`rust-version` do workspace; edição 2024).
+- Rust na versão de `rust-toolchain.toml` (o rustup instala sozinho). A versão mínima suportada é a 1.89 (`rust-version` do workspace; edição 2024).
 - Windows: o WebView2 (o instalador baixa o bootstrapper). O alvo de distribuição é só Windows (MSI).
 - Linux e macOS: o app compila no Linux (testado), mas não há CI para eles ([problemas conhecidos](#problemas-conhecidos)). No Linux o Tauri precisa dos pacotes de desenvolvimento do WebKitGTK 4.1 e do GTK 3 (`pkg-config --modversion webkit2gtk-4.1 gtk+-3.0` deve responder).
 - `libclang` (o `bindgen` do `libsqlite3-sys` gera as ligações do SQLCipher).
