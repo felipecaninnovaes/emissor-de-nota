@@ -23,6 +23,7 @@ mod copia;
 mod diagnostico;
 mod envio_email;
 mod montagem;
+mod previa;
 mod reconciliacao;
 mod substituicao;
 
@@ -76,6 +77,9 @@ pub enum ErroEmissao {
     SemConexao { motivo: String },
     #[error("Sefin: {0}")]
     Sefin(ErroSefin),
+    /// Falha ao desenhar o PDF (fontes do sistema, por exemplo).
+    #[error("{0}")]
+    Pdf(String),
 }
 
 #[derive(Debug)]
