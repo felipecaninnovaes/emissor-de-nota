@@ -113,15 +113,17 @@ pub(crate) fn valor_liquido(
     federais: &nfse_core::modelo::TributosFederais,
     t: &nfse_db::servicos::Tributacao,
 ) -> Option<Valor> {
-    let mut retido: i64 = [federais.retencao_irrf, federais.retencao_cp, federais.retencao_csll]
-        .into_iter()
-        .flatten()
-        .map(|v| v.centesimos())
-        .sum();
-    if t.issqn.retencao != nfse_core::modelo::RetencaoIssqn::NaoRetido {
-        retido += valor.aplicar(t.issqn.aliquota?).centesimos();
-    }
-    Some(Valor::de_centesimos(valor.centesimos() - retido))
+    // Os mesmos `Valores` que `montar_dps` grava na DPS.
+    let valores = Valores {
+        servico: valor,
+        desconto_incondicionado: None,
+        desconto_condicionado: None,
+        issqn: t.issqn.clone(),
+        federais: federais.clone(),
+        total_tributos: t.total_tributos.clone(),
+    };
+    let e = crate::valores::estimar(&valores);
+    (!e.iss_retido_desconhecido(&valores)).then_some(e.liquido)
 }
 
 /// Mensagem para as variáveis que sobraram no texto; `campo` abre a frase ("a descrição tem", "as

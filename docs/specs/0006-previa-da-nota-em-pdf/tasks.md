@@ -25,7 +25,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - o DANFSe continua com QR
   - Verificar: `just test -p nfse-pdf`
 
-- [ ] **T4** — `valores::estimar`, usado pela revisão e por `valor_liquido`
+- [x] **T4** — `valores::estimar`, usado pela revisão e por `valor_liquido`
   - Requisitos: R9
   - Arquivos: `crates/nfse-emissor/src/valores.rs`, `crates/nfse-emissor/src/lib.rs`, `crates/nfse-emissor/src/montagem.rs`, `crates/app/src/comandos/emissao.rs`
   - Teste: `valores::testes::*` (CA10: ISS retido, retenções federais, desconto incondicionado, Simples com ISS no DAS); testes de `montagem` sobre `{valor_liquido}` continuam verdes
@@ -67,3 +67,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o `Complemento` ganhou `codigo_incidencia` (a DPS não traz `cLocIncid`; o emissor informa o município de incidência para a R8), e o prestador vai em `DadosPrestador`. A prévia também deixa o nDPS em "-" (R5).
+- T4: `estimar` recebe os `Valores` da DPS (e não a `Dps`), porque a montagem calcula `{valor_liquido}` antes de a DPS existir. Um caso de borda muda: ISS retido com alíquota numa operação não tributável (imunidade, exportação, não incidência) antes descontava o ISS do `{valor_liquido}` e agora dá "não pode ser calculado", como a revisão já tratava (sem ISS fora da operação tributável).
