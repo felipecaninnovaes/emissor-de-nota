@@ -1,0 +1,100 @@
+# 0007 — Tarefas
+
+Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Tarefa com mudança visível para quem usa o app acrescenta a linha no `CHANGELOG.md` (`## Não publicado`) no mesmo commit.
+
+- [ ] **T1** — Plano, tarefas, spec (Q1, Q3, correlação) e ADR do cadastro de imóveis
+  - Requisitos: —
+  - Arquivos: `docs/specs/0007-*/{spec,plan,tasks}.md`, `docs/decisoes/NNNN-cadastro-de-imoveis.md` (via `/adr`)
+  - Teste: —
+  - Verificar: `just check`
+
+- [ ] **T2** — Lista nacional com 99.03/99.04 e tabela de correlação do anexo VIII
+  - Requisitos: R1, R8 (dados)
+  - Arquivos:
+    - `crates/nfse-core/examples/gerar_lista_servicos.rs` (2º argumento: anexo VIII)
+    - `crates/nfse-core/dados/lista-servicos-nacional.tsv`
+    - `crates/nfse-core/dados/correlacao-locacao.tsv`
+    - `crates/nfse-core/src/locacao.rs` (carga da tabela)
+    - `docs/desenvolvimento.md` (comando do gerador)
+  - Teste:
+    - `lista_servicos::testes`: 990301 e 990401 com a descrição do anexo VIII
+    - `locacao::testes`: combinações do 99.03.01, incluindo 020102 só com 1.1002.20.00
+    - `nfse-db` `servicos::testes`: serviço 990301 salvo (CA1)
+  - Verificar: `just test -p nfse-core`, `just test -p nfse-db servico`
+  - As planilhas ficam na raiz do projeto e **não entram no commit**.
+
+- [ ] **T3** — Tipos da locação e regras em `Dps::validar`; `tribISSQN` no cadastro do serviço
+  - Requisitos: R7, R8, R9, R12, R16
+  - Arquivos: `crates/nfse-core/src/locacao.rs`, `crates/nfse-core/src/modelo.rs`, `crates/nfse-db/src/servicos.rs`
+  - Teste: `modelo::testes::locacao_*` (CA11, CA12, CA13, CA14, CA17, CA22 no nível da DPS); `servicos::testes::locacao_exige_nao_incidencia` (CA21)
+  - Verificar: `just test -p nfse-core`, `just test -p nfse-db`
+
+- [ ] **T4** — `imovel` e `bensMoveis` na DPS da NT 009
+  - Requisitos: R5, R6
+  - Arquivos: `crates/nfse-xml/src/dps.rs`, `docs/fiscal.md`
+  - Teste:
+    - `dps::testes::valida_no_xsd_oficial` ganha um laço só NT 009 com estes casos:
+      - CA7: CIB e ajustes 01, 03 e 04
+      - CA8: endereço e tipo 99
+      - CA9: 99 unidades
+      - CA10: 2 bens móveis
+    - `dps::testes::imovel_na_ordem_do_leiaute`
+    - Os testes existentes ficam iguais (invariante).
+  - Verificar: `just test -p nfse-xml`; `just test -p nfse-xml -- --ignored valida_no_xsd_oficial` (xmllint no PATH)
+
+- [ ] **T5** — Pedido com imóvel e bens móveis; copropriedade em `montar_dps`; prévia
+  - Requisitos: R3, R4, R7 (imóvel de outra empresa)
+  - Arquivos: `crates/nfse-emissor/src/lib.rs`, `montagem.rs`, `previa.rs`, `testes.rs`
+  - Teste: `testes::locacao_copropriedade_*` (CA5, CA6 = 333,30), `testes::locacao_invalida_nao_reserva_numero` (CA11, CA17 sem reservar número), `testes::imovel_de_outra_empresa_recusado`
+  - Verificar: `just test -p nfse-emissor`
+
+- [ ] **T6** — Cadastro de imóveis no banco
+  - Requisitos: R2, R14
+  - Arquivos: `crates/nfse-db/migrations/0011_imoveis.sql` (CRLF), `crates/nfse-db/src/imoveis.rs`, `lib.rs`, `empresas.rs` (laço de `excluir_empresa`)
+  - Teste: `imoveis::testes::salva_e_le_igual` (CA2), `imoveis::testes::recusa_*` (CA3), `imoveis::testes::nao_desativa_com_nota_incerta` (CA19), `empresas::testes` (excluir empresa com imóvel)
+  - Verificar: `just test -p nfse-db`
+
+- [ ] **T7** — Tela Imóveis
+  - Requisitos: R2
+  - Arquivos: `crates/app/src/comandos/imoveis.rs`, `comandos/mod.rs`, `main.rs` (`generate_handler!`), `crates/app/ui/index.html`, `ui/js/imoveis.js`, `ui/js/navegacao.js`, `ui/app.js`, `CHANGELOG.md`
+  - Teste: comandos finos sobre `nfse-db` (já testado na T6); conferência no app com `just run` sobre uma cópia do banco
+  - Verificar: `just check`; `just run`
+
+- [ ] **T8** — Tela Emitir com imóvel e bens móveis
+  - Requisitos: R3, R6, R9, R10 (revisão)
+  - Arquivos: `crates/app/src/comandos/emissao.rs` (`PedidoDto`, `PreviaDto`), `comandos/servicos.rs` (campo `locacao`), `ui/index.html`, `ui/js/emitir.js`, `CHANGELOG.md`
+  - Teste: `nfse-emissor` `testes::ajuste_da_nota_nao_muda_o_cadastro` (CA4)
+  - Verificar: `just check`; `just run` (Homologação, até a prévia em PDF)
+
+- [ ] **T9** — Copiar, refazer e substituir nota de locação
+  - Requisitos: R11
+  - Arquivos: `crates/nfse-emissor/src/copia.rs`, `crates/app/src/comandos/notas.rs` (`RefazerDto`), `ui/js/notas.js` (`levarParaEmissao`)
+  - Teste: `testes::copiar_nota_de_locacao_traz_imovel_e_ajustes` (CA16)
+  - Verificar: `just test -p nfse-emissor`
+
+- [ ] **T10** — Recorrência, planilha e lote recusam locação
+  - Requisitos: R13
+  - Arquivos: `crates/nfse-emissor/src/lib.rs` (`emitir_recorrencia`, `validar_importado`), `importacao.rs`, `crates/app/src/comandos/recorrencias.rs`, `CHANGELOG.md`
+  - Teste: `testes::recorrencia_de_locacao_recusada`, `testes::planilha_com_locacao_recusa_so_a_linha` (CA18)
+  - Verificar: `just test -p nfse-emissor`
+
+- [ ] **T11** — Prévia e DANFSe com os dados da locação
+  - Requisitos: R10
+  - Arquivos: `crates/nfse-pdf/src/dados.rs` (`gLocacao`, `gUnidImob`, `vCalcAjusteBCLocImoveis`; `inscImobFisc` também no caminho da NT 009), `crates/nfse-pdf/src/testes.rs`
+  - Teste: `testes::previa_locacao_*` (CA15); `dados::testes::danfse_da_nfse_exemplo_nao_muda` continua verde
+  - Verificar: `just test -p nfse-pdf`
+
+- [ ] **T12** — Imóveis na exportação de empresas
+  - Requisitos: R15
+  - Arquivos: `crates/nfse-db/src/transferencia.rs`, `CHANGELOG.md`
+  - Teste: `transferencia::testes::exporta_e_importa_imoveis` (CA20); um pacote sem `imoveis` continua importando
+  - Verificar: `just test -p nfse-db`
+
+- [ ] **T13** — Documentação final
+  - Requisitos: —
+  - Arquivos: `docs/fiscal.md`, o documento de uso das telas (lista no README), `docs/arquitetura.md` se o fluxo mudou, `CHANGELOG.md` (o que faltar)
+  - Teste: —
+  - Verificar: `just check`
+
+## Notas de desvio
+<!-- T#: o que mudou em relação ao plano e por quê -->

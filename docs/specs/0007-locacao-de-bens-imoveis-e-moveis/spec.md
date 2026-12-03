@@ -3,7 +3,7 @@
 - **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
 - **Data:** 2026-12-03
-- **ADRs relacionados:** [0005](../../decisoes/0005-xsd-de-producao-restrita.md) (XSD de Produção Restrita); [0012](../../decisoes/0012-retencoes-em-percentual.md) (retenções); pede ADR novo se o cadastro de imóveis exigir migração (ver Restrições)
+- **ADRs relacionados:** [0005](../../decisoes/0005-xsd-de-producao-restrita.md) (XSD de Produção Restrita); [0012](../../decisoes/0012-retencoes-em-percentual.md) (retenções); [0019](../../decisoes/0019-cadastro-de-imoveis-e-copia-na-nota.md) (cadastro de imóveis e cópia do imóvel na nota)
 - **Issue:** #11
 
 ## Contexto e problema
@@ -17,6 +17,14 @@ Fontes: XSD `xsd/v1.01-prodrest-20261124` (NT 009, `TCRTCInfoImovel`, `TCRTCLoca
 |---|---|---|---|
 | 99.03.01 a 99.03.05 | 1.1002.10.00 (residencial) e 1.1002.20.00 (não residencial) | 020101 ou 020102 | 200027 (redução de 70%), 200026 (80%, zonas reabilitadas, só em alguns subitens), 221001; 200048 com cIndOp 030101 no 99.03.01 |
 | 99.04.01 | 1.1101.xx.00 e 1.1102.xx.00 | 010101, 010102, 010103 ou 010106 | 000001 |
+
+A tabela acima é um resumo. A planilha do anexo VIII é mais restrita:
+- 020102 só aparece com a NBS 1.1002.20.00.
+- 200026 só aparece no 99.03.01.
+- 030101/200048 só aparecem no 99.03.01 com a NBS 1.1002.10.00.
+- 99.03.04 e 99.03.05 não listam `cClassTrib`.
+
+Por isso, a conferência de R8 usa a tabela gerada da planilha (`dados/correlacao-locacao.tsv`), não este resumo.
 
 O CNPJ técnico em si não exige mudança: no leiaute é um CNPJ comum em `prest/CNPJ`, com `opSimpNac` 1.
 
@@ -41,11 +49,12 @@ O CNPJ técnico em si não exige mudança: no leiaute é um CNPJ comum em `prest
 | R1 | A lista nacional embutida passa a ter os subitens 99.03.01 a 99.03.05 e 99.04.01, com as descrições do anexo VIII v01.02.00, e o cadastro de serviço os aceita como `cTribNac`. O anexo B mais recente (v1.01 de 22/01/2026, o mesmo que gerou a lista atual) só tem o 99.01.01 no item 99, então esses códigos vêm do anexo VIII; o resto da lista continua vindo do anexo B, e a primeira linha do TSV registra as duas origens. As NBS de locação (1.1002.xx.00, 1.1101.xx.00, 1.1102.xx.00) já estão em `nbs.tsv`. | obrigatório |
 | R2 | Há um cadastro de **imóveis** por empresa (locador): descrição, município do imóvel (IBGE), percentual de copropriedade do locador (padrão 100,00%), inquilino padrão (opcional) e de 1 a 99 **unidades imobiliárias**. Cada unidade tem inscrição imobiliária fiscal (opcional), identificação por CIB **ou** endereço (CEP, logradouro, número, complemento, bairro) e uma lista de **ajustes padrão** da base (tipo 01, 02, 03, 04 ou 99; descrição obrigatória no tipo 99; valor). | obrigatório |
 | R3 | Na tela Emitir, com um serviço de subitem 99.03, escolher o imóvel é obrigatório. Os ajustes de cada unidade vêm do cadastro e podem ser alterados só naquela nota, sem mudar o cadastro. A data de vencimento original (`dVencOrig`) e os descontos totais (incondicionado e condicionado) da operação são informados na nota (opcionais). | obrigatório |
-| R4 | Em nota 99.03, o valor digitado é o **valor total da operação** (`vTotOper`). O sistema calcula `vServ` = copropriedade × `vTotOper`, `vDescIncond` = copropriedade × `vDescIncondTot` e `vDescCond` = copropriedade × `vDescCondTot`, com a regra de arredondamento da questão em aberto Q1, e a revisão mostra o total e a parte do locador. Com 100% os valores são iguais. | obrigatório |
+| R4 | Em nota 99.03, o valor digitado é o **valor total da operação** (`vTotOper`). O sistema calcula `vServ` = copropriedade × `vTotOper`, `vDescIncond` = copropriedade × `vDescIncondTot` e `vDescCond` = copropriedade × `vDescCondTot`, arredondados no centavo, meio para cima (Q1), e a revisão mostra o total e a parte do locador. Com 100% os valores são iguais. | obrigatório |
 | R5 | A DPS de nota 99.03 leva `IBSCBS/imovel` na ordem do XSD da NT 009: `cMun`, `gLocacao` (`pCopropriedade`, `vTotOper`, `vDescIncondTot` e `vDescCondTot` quando houver, `dVencOrig` quando houver) e um `gUnidImob` por unidade (`inscImobFisc` se houver, `cCIB` ou `end`, um `gAjusteBCLocImoveis` por ajuste com `tpAjusteBCLocImoveis`, `xTpAjusteBCLocImoveis` só no tipo 99, e o valor). | obrigatório |
 | R6 | Na tela Emitir, com um serviço de subitem 99.04, a nota leva de 1 a 1.000 bens móveis (NCM com 8 dígitos, descrição de até 150 caracteres e quantidade de 1 a 999), gerados em `IBSCBS/bensMoveis` na ordem do XSD. | obrigatório |
 | R7 | `Emissor::validar` recusa, antes de reservar número, junto dos outros problemas: nota 99.03 sem imóvel ou sem unidade; unidade sem CIB nem endereço; CIB fora do formato `TSCodCIB`; copropriedade fora de (0; 100]; ajuste de tipo 01 a 04 com NBS diferente de 1.1002.10.00 e 1.1002.20.00; ajuste tipo 04 com NBS diferente de 1.1002.10.00; tipo 99 sem descrição; nota 99.04 sem bem móvel ou com NCM inválido. | obrigatório |
-| R8 | `Emissor::validar` recusa nota 99.03 ou 99.04 cujo serviço tenha NBS, cIndOp ou cClassTrib fora das combinações do anexo VIII (tabela de Contexto), indicando a combinação aceita. A tabela de correlação fica no backend (`nfse-core`), não no JS. | obrigatório |
+| R8 | `Emissor::validar` recusa nota 99.03 ou 99.04 cujo serviço tenha NBS, cIndOp ou cClassTrib fora das combinações do anexo VIII, indicando a combinação aceita. A tabela de correlação é gerada da planilha do anexo VIII e fica no backend (`nfse-core`), não no JS. Onde o anexo não lista `cClassTrib` (99.03.04 e 99.03.05), só NBS e cIndOp são conferidos. | obrigatório |
+| R16 | O serviço de subitem 99.03 ou 99.04 usa `tribISSQN` 4 (não incidência): o cadastro do serviço e `Emissor::validar` recusam outro valor (Q3). | obrigatório |
 | R9 | Imóvel ou bens móveis em serviço que não seja 99.03 ou 99.04 não vão para a DPS: a tela Emitir só mostra esses campos para os subitens correspondentes, e `Emissor::validar` recusa o pedido que os traga para outro subitem. | obrigatório |
 | R10 | A revisão e a prévia em PDF (spec 0006) mostram o imóvel (município, copropriedade, unidades e ajustes) ou os bens móveis, e o DANFSe lê `gLocacao`, `gUnidImob` e `vCalcAjusteBCLocImoveis` da NFS-e autorizada. | desejável |
 | R11 | Copiar, refazer e substituir uma nota de locação trazem o imóvel, os ajustes da nota e os bens móveis da nota original. | obrigatório |
@@ -62,7 +71,9 @@ Cada critério vira pelo menos um teste.
 - **CA3 (R2)** — Dado um imóvel com 0 ou com 100 unidades, ou com copropriedade 0 ou 100,01, quando é salvo, então é recusado com o erro junto do campo.
 - **CA4 (R3, R5)** — Dado um imóvel com ajuste padrão de condomínio de R$ 500,00, quando a nota é emitida com o condomínio alterado para R$ 520,00, então a DPS leva 520,00 e o cadastro continua com 500,00.
 - **CA5 (R4)** — Dado copropriedade 50,00% e `vTotOper` R$ 3.000,00 com desconto incondicionado total de R$ 100,00, quando a DPS é montada, então `vServ` = 1.500,00, `vDescIncond` = 50,00, `vTotOper` = 3.000,00 e `vDescIncondTot` = 100,00.
-- **CA6 (R4)** — Dado copropriedade 33,33% e `vTotOper` R$ 1.000,00, quando a DPS é montada, então `vServ` segue a regra de arredondamento decidida em Q1 (teste fixa o valor).
+- **CA6 (R4)** — Dado copropriedade 33,33% e `vTotOper` R$ 1.000,00, quando a DPS é montada, então `vServ` = 333,30 (arredondamento meio para cima, Q1).
+- **CA21 (R16)** — Dado um serviço 99.03.01 com `tribISSQN` 1 (tributável), quando é salvo ou a nota é validada, então é recusado indicando a não incidência.
+- **CA22 (R8)** — Dado um serviço 99.03.01 com NBS 1.1002.10.00 e cIndOp 020102, quando a nota é validada, então é recusada (no anexo VIII, 020102 só vale com 1.1002.20.00).
 - **CA7 (R5)** — Dado uma nota 99.03.01 com 1 unidade, CIB e ajustes 01, 03 e 04, quando a DPS é gerada, então ela valida com `xmllint` no XSD da NT 009 (`v1.01-prodrest-20261124`) e os elementos de `imovel` estão na ordem do XSD.
 - **CA8 (R5)** — Dado uma unidade com endereço em vez de CIB e um ajuste tipo 99 com descrição, quando a DPS é gerada, então valida no XSD e leva `end` e `xTpAjusteBCLocImoveis`.
 - **CA9 (R5)** — Dado um imóvel com 99 unidades, quando a DPS é gerada, então valida no XSD com 99 `gUnidImob`.
@@ -83,7 +94,7 @@ Cada critério vira pelo menos um teste.
 - Ajuste com valor maior que a parte do locador: aceito pelo emissor (a Sefin decide); confirmar em Q4.
 - Mesmo tipo de ajuste repetido na mesma unidade: permitido pelo XSD (até 1.000); o emissor aceita.
 - Imóvel de outro município que não o da empresa: permitido; `cMun` é o do imóvel.
-- Serviço 99.03 com ISSQN marcado como tributável: ver Q3.
+- Serviço 99.03 com ISSQN marcado como tributável: recusado (R16).
 - Rejeição da Sefin por regra da NT 009 não prevista aqui (por exemplo E0937/E0938): a nota fica rejeitada como qualquer rejeição, com a mensagem da Sefin.
 - Inquilino padrão do imóvel desvinculado da empresa: o imóvel continua; a tela Emitir pede outro tomador.
 
@@ -101,9 +112,9 @@ Cada critério vira pelo menos um teste.
 - Dados de imóveis e inquilinos são dados de clientes: nada disso em log, testes ou documentação (testes com dados fictícios).
 
 ## Questões em aberto
-- [ ] **Q1** — Arredondamento de `vServ` = copropriedade × `vTotOper`: arredondar ou truncar no centavo? O XSD só diz a fórmula. Conferir com o Emissor Web ou o Anexo I.
+- [x] **Q1** — Arredondamento de `vServ` = copropriedade × `vTotOper`: arredondar ou truncar no centavo? Resolvida em 03/12/2026: arredondar meio para cima (`Valor::aplicar`), também nos descontos.
 - [ ] **Q2** — O grupo `gUnidImob` é obrigatório para cIndOp 020101/020102 (comentário da issue cita a E0938)? O XSD o tem como opcional; esta spec o exige sempre no 99.03 (R2, de 1 a 99 unidades). Confirmar a regra no Anexo I.
-- [ ] **Q3** — Qual `tribISSQN` o serviço 99.03/99.04 deve usar (o anexo VIII os classifica como sem incidência de ISS)? Validar no cadastro do serviço ou deixar para a Sefin?
+- [x] **Q3** — Qual `tribISSQN` o serviço 99.03/99.04 deve usar (o anexo VIII os classifica como sem incidência de ISS)? Resolvida em 03/12/2026: exigir 4 (não incidência) no cadastro do serviço e em `Emissor::validar` (R16).
 - [ ] **Q4** — A Sefin aceita ajustes cuja soma passe da parte do locador?
 - [ ] **Q5** — `bensMoveis` é obrigatório no 99.04 ou só quando o bem tem NCM?
 - [x] **Q6** — De onde vêm os códigos 99.03 e 99.04? Resolvida em 03/12/2026: o anexo B v1.01 de 22/01/2026 é o mais recente e não os tem; vêm do anexo VIII v01.02.00 (R1).
@@ -115,3 +126,4 @@ Cada critério vira pelo menos um teste.
 | 2026-12-03 | Rascunho | Issue #11 e entrevista |
 | 2026-12-03 | R1 com a origem dos códigos 99.03/99.04 (anexo VIII); Q6 resolvida | O anexo B v1.01 de 22/01/2026 só tem o 99.01.01 no item 99 |
 | 2026-12-03 | Aprovada | Revisão do usuário |
+| 2026-12-03 | Q1 e Q3 resolvidas (CA6 = 333,30; R16 e CA21 novos); R8 passa a usar a tabela gerada da planilha do anexo VIII (CA22 novo) | Decisões do usuário no `/plan`; a planilha tem restrições que o resumo de Contexto não mostra |
