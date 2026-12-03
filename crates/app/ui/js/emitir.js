@@ -337,6 +337,8 @@ $("#revisar").addEventListener("click", () => {
 
 /** Cada revisão ganha um número; a resposta de uma revisão mais antiga que a última é ignorada. */
 let revisaoAtual = 0;
+/** A revisão aberta tem erros: o "Prévia em PDF" volta desabilitado depois da geração ou do envio. */
+let revisaoComErros = false;
 
 async function revisar() {
   // Durante o envio, uma revisão nova reabilitaria "Emitir nota" e permitiria mandar o mesmo pedido de novo.
@@ -438,7 +440,8 @@ async function revisar() {
     `Reter PIS/COFINS/CSLL de ${reais(previa.contribuicoes_dispensaveis ?? "0")}`;
   $("#reter-contribuicoes-limite").checked = previa.reter_contribuicoes_ate_o_limite;
   $("#confirmar-emissao").disabled = previa.erros.length > 0;
-  $("#previa-pdf").disabled = previa.erros.length > 0;
+  revisaoComErros = previa.erros.length > 0;
+  $("#previa-pdf").disabled = revisaoComErros;
   $("#revisao").hidden = false;
   $("#revisao").scrollIntoView({ behavior: "smooth" });
 }
@@ -520,8 +523,9 @@ $("#previa-pdf").addEventListener("click", async () => {
   } catch (e) {
     toast(String(e?.message ?? e), true);
   } finally {
-    // A revisão pode ter sido descartada durante a geração; o botão volta como estava.
-    botao.disabled = false;
+    // A revisão pode ter sido refeita durante a geração (com o "Salvar como" aberto): o botão
+    // segue a revisão atual, não a da hora do clique.
+    botao.disabled = revisaoComErros || emissaoEmCurso;
   }
 });
 
@@ -609,7 +613,7 @@ $("#confirmar-emissao").addEventListener("click", async () => {
     res.hidden = false;
     botao.disabled = false;
     $("#revisar").disabled = false;
-    $("#previa-pdf").disabled = false;
+    $("#previa-pdf").disabled = revisaoComErros;
     botao.textContent = "Emitir nota";
   }
 });

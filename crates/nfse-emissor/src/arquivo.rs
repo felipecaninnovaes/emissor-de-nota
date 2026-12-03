@@ -43,18 +43,29 @@ pub fn nome_xml_evento(numero: &str, chave: &str, evento: &str) -> String {
     format!("NFSe-{}-{}-{evento}.xml", nome_seguro(numero), nome_seguro(chave))
 }
 
-/// Grava pelo caminho temporário + renomear, para nunca deixar um XML pela metade na pasta.
+/// Grava pelo caminho temporário + renomear, para nunca deixar um XML pela metade na pasta; se a
+/// gravação falhar, o temporário é apagado.
 pub fn gravar(caminho: &Path, conteudo: impl AsRef<[u8]>) -> std::io::Result<()> {
     if let Some(pasta) = caminho.parent() {
         std::fs::create_dir_all(pasta)?;
     }
-    let temporario = caminho.with_extension("tmp");
-    {
+    // O nome inteiro mais um sufixo próprio: `Previa-X.pdf.gravando`, e não `Previa-X.tmp`, que
+    // pode ser um arquivo do usuário na pasta escolhida.
+    let mut nome = caminho.file_name().unwrap_or_default().to_os_string();
+    nome.push(".gravando");
+    let temporario = caminho.with_file_name(nome);
+    let resultado = (|| {
         let mut f = std::fs::File::create(&temporario)?;
         f.write_all(conteudo.as_ref())?;
         f.sync_all()?;
+        drop(f);
+        std::fs::rename(&temporario, caminho)
+    })();
+    if resultado.is_err() {
+        // Sem o temporário pela metade na pasta; se nem isso der, o erro que importa é o da gravação.
+        let _ = std::fs::remove_file(&temporario);
     }
-    std::fs::rename(&temporario, caminho)
+    resultado
 }
 
 #[cfg(test)]
@@ -76,6 +87,27 @@ mod testes {
         gravar(&caminho, "<NFSe>2</NFSe>").unwrap();
         assert_eq!(std::fs::read_to_string(&caminho).unwrap(), "<NFSe>2</NFSe>");
         assert_eq!(std::fs::read_dir(caminho.parent().unwrap()).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn falha_ao_renomear_nao_deixa_temporario_nem_mexe_em_outro_tmp() {
+        let dir = std::env::temp_dir().join(format!("nfse-arquivo-falha-{}", std::process::id()));
+        // O destino é uma pasta: a troca de nome falha, como com um PDF travado no visualizador.
+        let caminho = dir.join("Previa-X.pdf");
+        std::fs::create_dir_all(caminho.join("dentro")).unwrap();
+        // Um `.tmp` do usuário com o mesmo nome-base não pode ser sobrescrito.
+        let do_usuario = dir.join("Previa-X.tmp");
+        std::fs::write(&do_usuario, "do usuário").unwrap();
+
+        assert!(gravar(&caminho, "%PDF-").is_err());
+        assert_eq!(std::fs::read_to_string(&do_usuario).unwrap(), "do usuário");
+        let mut nomes: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        nomes.sort();
+        assert_eq!(nomes, ["Previa-X.pdf", "Previa-X.tmp"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
