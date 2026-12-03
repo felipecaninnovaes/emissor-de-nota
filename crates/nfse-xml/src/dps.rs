@@ -3,6 +3,7 @@
 //! O XML sai sem espaços entre elementos e sem a assinatura; assinar depois com
 //! [`crate::assinar`] usando o Id devolvido.
 
+use nfse_core::locacao::{IdentificacaoUnidade, Imovel, TipoAjusteBc};
 use nfse_core::modelo::{Documento, EnderecoNacional, IdentificacaoObra, LeiauteDps, SituacaoSimples, TotalTributos};
 use nfse_core::{Dps, DpsId};
 
@@ -35,6 +36,50 @@ fn endereco(x: &mut Xml, e: &EnderecoNacional) {
 }
 
 /// `indDest`: 1 quando o destinatário não é o tomador; 0 também quando a DPS não tem IBSCBS.
+/// `IBSCBS/imovel` (`TCRTCInfoImovel`) na ordem do XSD da NT 009.
+fn imovel(x: &mut Xml, im: &Imovel) {
+    x.abrir("imovel");
+    x.campo("cMun", &im.municipio);
+    let l = &im.locacao;
+    x.abrir("gLocacao");
+    x.campo("pCopropriedade", l.copropriedade.to_string());
+    x.campo("vTotOper", l.total_operacao.to_string());
+    x.opcional("vDescIncondTot", l.desconto_incondicionado_total.map(|v| v.to_string()));
+    x.opcional("vDescCondTot", l.desconto_condicionado_total.map(|v| v.to_string()));
+    x.opcional(
+        "dVencOrig",
+        l.vencimento_original.map(|d| d.format("%Y-%m-%d").to_string()),
+    );
+    x.fechar("gLocacao");
+    for u in &im.unidades {
+        x.abrir("gUnidImob");
+        x.opcional("inscImobFisc", u.inscricao_imobiliaria.as_deref());
+        match &u.identificacao {
+            IdentificacaoUnidade::Cib(c) => x.campo("cCIB", c),
+            IdentificacaoUnidade::Endereco(e) => {
+                x.abrir("end");
+                x.campo("CEP", &e.cep);
+                x.campo("xLgr", &e.logradouro);
+                x.campo("nro", &e.numero);
+                x.opcional("xCpl", e.complemento.as_deref());
+                x.opcional("xBairro", e.bairro.as_deref());
+                x.fechar("end");
+            }
+        }
+        for a in &u.ajustes {
+            x.abrir("gAjusteBCLocImoveis");
+            x.campo("tpAjusteBCLocImoveis", a.tipo.como_texto());
+            if a.tipo == TipoAjusteBc::Outros {
+                x.opcional("xTpAjusteBCLocImoveis", a.descricao.as_deref());
+            }
+            x.campo("vAjusteBCLocImoveis", a.valor.to_string());
+            x.fechar("gAjusteBCLocImoveis");
+        }
+        x.fechar("gUnidImob");
+    }
+    x.fechar("imovel");
+}
+
 fn indicador_destinatario(dps: &Dps) -> &'static str {
     match &dps.ibs_cbs {
         Some(i) if i.destinatario_diferente_do_tomador => "1",
@@ -227,6 +272,19 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
         x.campo("cIndOp", &i.indicador_operacao);
         x.opcional("tpOper", i.governamental.map(|g| g.tipo_operacao.to_string()));
         x.opcional("tpEnteGov", i.governamental.map(|g| g.ente.codigo()));
+        // Locação (spec 0007): só na NT 009; `Dps::validar` recusa os grupos no leiaute NT 004.
+        if nt009 {
+            if let Some(im) = &i.imovel {
+                imovel(&mut x, im);
+            }
+            for b in &i.bens_moveis {
+                x.abrir("bensMoveis");
+                x.campo("cNCMBemMovel", &b.ncm);
+                x.campo("xNCMBemMovel", &b.descricao);
+                x.campo("qtdNCMBemMovel", b.quantidade.to_string());
+                x.fechar("bensMoveis");
+            }
+        }
         if !nt009 {
             x.campo("indDest", indicador_destinatario(dps));
         }
@@ -257,6 +315,147 @@ mod testes {
 
     fn exemplo() -> Dps {
         serde_json::from_str(include_str!("../../../exemplos/dps-exemplo.json")).unwrap()
+    }
+
+    /// Aluguel residencial fictício (99.03.01) com 1 unidade por CIB e ajustes 01, 03 e 04 (CA7).
+    fn aluguel() -> Dps {
+        use nfse_core::locacao::{AjusteBc, IdentificacaoUnidade, Imovel, Locacao, TipoAjusteBc, UnidadeImobiliaria};
+        use nfse_core::modelo::{IbsCbs, TributacaoIssqn};
+        use nfse_core::{Percentual, Valor};
+        let ajuste = |tipo, centesimos| AjusteBc {
+            tipo,
+            descricao: None,
+            valor: Valor::de_centesimos(centesimos),
+        };
+        let mut dps = exemplo();
+        dps.servico.codigo_tributacao_nacional = "990301".into();
+        dps.servico.nbs = Some("110021000".into());
+        dps.valores.servico = Valor::de_centesimos(150_000);
+        dps.valores.desconto_incondicionado = Some(Valor::de_centesimos(5_000));
+        dps.valores.issqn.tributacao = TributacaoIssqn::NaoIncidencia;
+        dps.ibs_cbs = Some(IbsCbs {
+            consumo_pessoal: None,
+            indicador_operacao: "020101".into(),
+            destinatario_diferente_do_tomador: false,
+            cst: "200".into(),
+            classificacao_tributaria: "200027".into(),
+            governamental: None,
+            imovel: Some(Imovel {
+                id_cadastro: Some(3),
+                municipio: "3511102".into(),
+                locacao: Locacao {
+                    copropriedade: Percentual::parse("50").unwrap(),
+                    total_operacao: Valor::de_centesimos(300_000),
+                    desconto_incondicionado_total: Some(Valor::de_centesimos(10_000)),
+                    desconto_condicionado_total: None,
+                    vencimento_original: Some(chrono::NaiveDate::from_ymd_opt(2026, 10, 10).unwrap()),
+                },
+                unidades: vec![UnidadeImobiliaria {
+                    inscricao_imobiliaria: Some("01.02.003.0004".into()),
+                    identificacao: IdentificacaoUnidade::Cib("ABCD1234".into()),
+                    ajustes: vec![
+                        ajuste(TipoAjusteBc::Tributos, 12_000),
+                        ajuste(TipoAjusteBc::Condominio, 50_000),
+                        ajuste(TipoAjusteBc::RedutorSocial, 60_000),
+                    ],
+                }],
+            }),
+            bens_moveis: Vec::new(),
+        });
+        dps
+    }
+
+    /// Locação de 2 bens móveis fictícios (99.04.01, CA10).
+    fn locacao_bens_moveis() -> Dps {
+        use nfse_core::locacao::BemMovel;
+        let mut dps = aluguel();
+        dps.servico.codigo_tributacao_nacional = "990401".into();
+        dps.servico.nbs = Some("111011100".into());
+        let i = dps.ibs_cbs.as_mut().unwrap();
+        i.indicador_operacao = "010101".into();
+        i.cst = "000".into();
+        i.classificacao_tributaria = "000001".into();
+        i.imovel = None;
+        i.bens_moveis = vec![
+            BemMovel {
+                ncm: "87032100".into(),
+                descricao: "Automóvel de passeio".into(),
+                quantidade: 1,
+            },
+            BemMovel {
+                ncm: "84295199".into(),
+                descricao: "Pá carregadeira & acessórios".into(),
+                quantidade: 12,
+            },
+        ];
+        dps
+    }
+
+    #[test]
+    fn imovel_na_ordem_do_leiaute() {
+        let (xml, _) = gerar_dps(&aluguel()).unwrap();
+        let esperado = concat!(
+            "<cIndOp>020101</cIndOp>",
+            "<imovel><cMun>3511102</cMun>",
+            "<gLocacao><pCopropriedade>50.00</pCopropriedade><vTotOper>3000.00</vTotOper>",
+            "<vDescIncondTot>100.00</vDescIncondTot><dVencOrig>2026-10-10</dVencOrig></gLocacao>",
+            "<gUnidImob><inscImobFisc>01.02.003.0004</inscImobFisc><cCIB>ABCD1234</cCIB>",
+            "<gAjusteBCLocImoveis><tpAjusteBCLocImoveis>01</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>120.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis>",
+            "<gAjusteBCLocImoveis><tpAjusteBCLocImoveis>03</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>500.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis>",
+            "<gAjusteBCLocImoveis><tpAjusteBCLocImoveis>04</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>600.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis>",
+            "</gUnidImob></imovel>",
+            "<valores><trib><CST>200</CST><cClassTrib>200027</cClassTrib></trib></valores></IBSCBS>",
+        );
+        assert!(xml.contains(esperado), "{xml}");
+        // o id do cadastro não vai no XML: o imóvel tem só cMun, gLocacao e gUnidImob
+        assert!(xml.contains("<imovel><cMun>3511102</cMun><gLocacao>"), "{xml}");
+    }
+
+    /// Endereço no lugar do CIB e ajuste 99 com descrição (CA8); a descrição de outro tipo não vai.
+    #[test]
+    fn unidade_por_endereco_e_ajuste_99() {
+        use nfse_core::locacao::{EnderecoImovel, IdentificacaoUnidade, TipoAjusteBc};
+        let mut dps = aluguel();
+        let unidade = &mut dps.ibs_cbs.as_mut().unwrap().imovel.as_mut().unwrap().unidades[0];
+        unidade.inscricao_imobiliaria = None;
+        unidade.identificacao = IdentificacaoUnidade::Endereco(EnderecoImovel {
+            cep: "15800000".into(),
+            logradouro: "RUA EXEMPLO".into(),
+            numero: "10".into(),
+            complemento: None,
+            bairro: Some("CENTRO".into()),
+        });
+        unidade.ajustes.truncate(2);
+        unidade.ajustes[0].descricao = Some("ignorada".into());
+        unidade.ajustes[1].tipo = TipoAjusteBc::Outros;
+        unidade.ajustes[1].descricao = Some("Seguro incêndio".into());
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(
+            xml.contains(concat!(
+                "<gUnidImob><end><CEP>15800000</CEP><xLgr>RUA EXEMPLO</xLgr><nro>10</nro><xBairro>CENTRO</xBairro></end>",
+                "<gAjusteBCLocImoveis><tpAjusteBCLocImoveis>01</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>120.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis>",
+                "<gAjusteBCLocImoveis><tpAjusteBCLocImoveis>99</tpAjusteBCLocImoveis>",
+                "<xTpAjusteBCLocImoveis>Seguro incêndio</xTpAjusteBCLocImoveis><vAjusteBCLocImoveis>500.00</vAjusteBCLocImoveis>",
+                "</gAjusteBCLocImoveis></gUnidImob>"
+            )),
+            "{xml}"
+        );
+        assert!(!xml.contains("ignorada"), "{xml}");
+    }
+
+    #[test]
+    fn bens_moveis_na_ordem_do_leiaute() {
+        let (xml, _) = gerar_dps(&locacao_bens_moveis()).unwrap();
+        assert!(
+            xml.contains(concat!(
+                "<cIndOp>010101</cIndOp>",
+                "<bensMoveis><cNCMBemMovel>87032100</cNCMBemMovel><xNCMBemMovel>Automóvel de passeio</xNCMBemMovel><qtdNCMBemMovel>1</qtdNCMBemMovel></bensMoveis>",
+                "<bensMoveis><cNCMBemMovel>84295199</cNCMBemMovel><xNCMBemMovel>Pá carregadeira &amp; acessórios</xNCMBemMovel><qtdNCMBemMovel>12</qtdNCMBemMovel></bensMoveis>",
+                "<valores>"
+            )),
+            "{xml}"
+        );
+        assert!(!xml.contains("<imovel>"), "{xml}");
     }
 
     #[test]
@@ -548,6 +747,68 @@ mod testes {
                         String::from_utf8_lossy(&saida.stderr)
                     );
                 }
+            }
+        }
+
+        // Locação (spec 0007): só existe no leiaute NT 009.
+        let versao = "v1.01-prodrest-20261124";
+        let mut por_endereco = aluguel();
+        {
+            use nfse_core::locacao::{EnderecoImovel, IdentificacaoUnidade, TipoAjusteBc};
+            let unidade = &mut por_endereco.ibs_cbs.as_mut().unwrap().imovel.as_mut().unwrap().unidades[0];
+            unidade.identificacao = IdentificacaoUnidade::Endereco(EnderecoImovel {
+                cep: "15800000".into(),
+                logradouro: "RUA EXEMPLO".into(),
+                numero: "10".into(),
+                complemento: Some("APTO 2".into()),
+                bairro: None,
+            });
+            unidade.ajustes[2].tipo = TipoAjusteBc::Outros;
+            unidade.ajustes[2].descricao = Some("Seguro incêndio".into());
+        }
+        let mut noventa_e_nove = aluguel();
+        {
+            let imovel = noventa_e_nove.ibs_cbs.as_mut().unwrap().imovel.as_mut().unwrap();
+            imovel.unidades = vec![imovel.unidades[0].clone(); 99];
+        }
+        let mut cem_por_cento = aluguel();
+        {
+            let imovel = cem_por_cento.ibs_cbs.as_mut().unwrap().imovel.as_mut().unwrap();
+            imovel.locacao.copropriedade = Percentual::parse("100").unwrap();
+            imovel.locacao.desconto_condicionado_total = valor(2_000);
+            imovel.unidades[0].ajustes.clear();
+        }
+        let locacoes = [
+            aluguel(),
+            por_endereco,
+            noventa_e_nove,
+            cem_por_cento,
+            locacao_bens_moveis(),
+        ];
+        for (i, dps) in locacoes.iter().enumerate() {
+            let (xml, id) = gerar_dps(dps).unwrap();
+            if i == 2 {
+                assert_eq!(xml.matches("<gUnidImob>").count(), 99);
+            }
+            for (sufixo, conteudo) in [
+                ("", xml.clone()),
+                ("-assinada", crate::assinar(&xml, id.as_str(), &cert).unwrap()),
+            ] {
+                let arquivo = dir.join(format!("dps-locacao-{i}{sufixo}.xml"));
+                std::fs::write(&arquivo, conteudo).unwrap();
+                let saida = std::process::Command::new("xmllint")
+                    .arg("--noout")
+                    .arg("--schema")
+                    .arg(raiz.join("xsd").join(versao).join("DPS_v1.01.xsd"))
+                    .arg(&arquivo)
+                    .output()
+                    .unwrap();
+                assert!(
+                    saida.status.success(),
+                    "{versao} {}: {}",
+                    arquivo.display(),
+                    String::from_utf8_lossy(&saida.stderr)
+                );
             }
         }
     }

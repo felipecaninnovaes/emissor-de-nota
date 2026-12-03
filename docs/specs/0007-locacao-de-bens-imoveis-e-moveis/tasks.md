@@ -29,7 +29,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: `locacao::testes::*` (CA11, CA12, CA13, CA14, CA17, CA22 no nível da DPS); `servicos::testes::locacao_exige_nao_incidencia` (CA21)
   - Verificar: `just test -p nfse-core`, `just test -p nfse-db`
 
-- [ ] **T4** — `imovel` e `bensMoveis` na DPS da NT 009
+- [x] **T4** — `imovel` e `bensMoveis` na DPS da NT 009
   - Requisitos: R5, R6
   - Arquivos: `crates/nfse-xml/src/dps.rs`, `docs/fiscal.md`
   - Teste:
@@ -100,3 +100,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o gerador exige os dois anexos e grava a correlação com `cClassTrib` sempre presente; a leitura que indicava 99.03.04/05 sem `cClassTrib` estava errada (colunas desalinhadas), e a spec e o plano foram corrigidos.
 - T3: os testes das regras ficaram em `locacao::testes` (perto dos tipos), não em `modelo::testes`; `Dps::validar` foi dividida (`validar_ibs_cbs`, `validar_locacao`) por passar de ~140 linhas. Os campos novos de `IbsCbs` entraram nos literais de teste de `nfse-xml` e `nfse-emissor`. `docs/fiscal.md` ganhou as regras já nesta tarefa.
+- T4: os casos XSD da locação também cobrem copropriedade de 100% com desconto condicionado e sem ajustes; o teste de bens móveis confere o escape de `&` na descrição.
