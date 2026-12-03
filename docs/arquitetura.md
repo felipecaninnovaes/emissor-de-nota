@@ -14,7 +14,7 @@ Workspace Cargo (`Cargo.toml`, membros `crates/*`). O núcleo fiscal não depend
 | `nfse-nacional` | Cliente mTLS da Sefin Nacional (trait `Sefin`), GZip + Base64, orientações por código de rejeição (`mensagens.rs`) |
 | `nfse-db` | SQLite (sqlx): cofre, cadastros, numeração, DPS/NFS-e, recorrências, importações, e-mail |
 | `nfse-emissor` | Orquestra emissão confiável, reconciliação, cancelamento, arquivamento, planilhas, pedidos por e-mail e envio de e-mail |
-| `nfse-pdf` | DANFSe v2.0 (NT 008/2026) com `krilla` e `qrcode` |
+| `nfse-pdf` | DANFSe v2.0 (NT 008/2026) com `krilla` e `qrcode`, a partir do XML da NFS-e autorizada (`gerar_danfse`) ou da DPS com um `Complemento` (`gerar_previa`, a prévia sem valor fiscal) |
 | `nfse-poc` | CLI de diagnóstico; ver [desenvolvimento.md](desenvolvimento.md#cli-nfse-poc) |
 | `app` (`emissor-nfse`) | Aplicativo Tauri 2; interface em `crates/app/ui/` |
 
@@ -50,6 +50,8 @@ Implementado em `Emissor::emitir` (`crates/nfse-emissor/src/lib.rs`). Os demais 
 Situações da DPS (`SituacaoDps` em `nfse-db/src/dps.rs`): `reservada`, `enviando`, `autorizada`, `rejeitada`, `incerta`, `cancelada`, `substituida`.
 
 Outras operações em `Emissor`: `cancelar` (evento e101101; recusado ou sem resposta, consulta o evento e registra se a Sefin já o tem; senão a nota continua `autorizada` e o operador é orientado a repetir, já que o Id do pedido é fixo), `sincronizar_cancelamento` (cancelamento feito fora do sistema), `emitir_recorrencia`, `emitir_importado`, `ajustar_numeracao_pela_sefin`, `dados_para_refazer` (nota rejeitada), `dados_para_copiar` (autorizada ou cancelada), `enviar_email` e `enviar_email_apos_emissao`.
+
+Prévia em PDF (spec 0006): `Emissor::previa_pdf` (`previa.rs`) passa pela mesma `validar`, gera o XML da DPS sem reservar número e entrega ao `nfse_pdf::gerar_previa` um `Complemento` com o que só a Sefin preencheria: dados do prestador do cadastro, endereço do `emit` da última NFS-e autorizada da empresa no ambiente (`Banco::ultima_nfse_autorizada`), nomes de municípios e do `cTribNac` das tabelas do `nfse-core` e os valores de `valores::estimar`, a mesma conta da revisão da tela Emitir e de `{valor_liquido}`. Nada é gravado nem enviado; o app (`gerar_previa_pdf`) pergunta onde salvar e abre o arquivo.
 
 Descrição e informações complementares da nota: `montar_dps` troca as variáveis (lista em [usuario.md](usuario.md#variáveis-na-descrição); `{pix}` vem do cadastro da empresa, validado por `nfse_core::ChavePix`); variável desconhecida ou sem valor é barrada antes do envio (`variaveis_desconhecidas`).
 

@@ -1,6 +1,6 @@
 # 0006 — Prévia da nota em PDF
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
 - **Data:** 2026-12-02
 - **ADRs relacionados:** —
@@ -89,3 +89,4 @@ O app já monta a DPS sem reservar número (`previa_dps` → `Emissor::validar`)
 |---|---|---|
 | 2026-12-02 | Rascunho | Pedido de empresas que querem conferir a nota antes da emissão |
 | 2026-12-02 | Aprovada, com o texto do rodapé da proposta | Revisão do usuário |
+| 2026-12-03 | Implementada | Tarefas T1 a T8 concluídas; roteiro manual validado pelo usuário no app. Desvios em [tasks.md](tasks.md): o município de incidência só aparece quando o serviço é prestado no município da empresa (fora dele, quem decide é a Sefin); e o `{valor_liquido}` deixa de descontar o ISS retido em operação não tributável, como a revisão já fazia. Na revisão final, o PDF passou a deixar o total retido e o líquido em "-" com ISS retido sem alíquota |

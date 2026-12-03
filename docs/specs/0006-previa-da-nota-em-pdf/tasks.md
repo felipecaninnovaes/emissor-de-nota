@@ -59,7 +59,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - duas prévias seguidas com pedidos diferentes refletem cada pedido
   - Verificar: `just check`
 
-- [ ] **T8** — Fechamento da spec
+- [x] **T8** — Fechamento da spec
   - Requisitos: —
   - Arquivos: `docs/specs/0006-previa-da-nota-em-pdf/spec.md` (status `implementada`, histórico), `docs/arquitetura.md` (o `nfse-pdf` lê DPS + `Complemento`; fluxo da prévia)
   - Verificar: `just check`
@@ -71,3 +71,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 - T5: a incidência da prévia é o município da empresa quando o serviço é prestado nele; fora dele fica em traço, porque quem decide (exceções do art. 3º da LC 116) é a Sefin. Falha de fonte ou do desenho vira `ErroEmissao::Pdf`, variante nova. Os testes conferem endereço, municípios e incidência pelo `Complemento` (`montar_previa`, `pub(crate)`).
 - T6: o comando solta a guarda do emissor antes do "Salvar como", para o diálogo aberto não segurar o emissor; o diálogo começa na pasta de saída, se houver.
 - T7: a guarda de pedido alterado virou `revisaoAindaVale`, usada pelos dois botões, com a mensagem "revise a nota de novo" (sem "antes de emitir"). O roteiro manual foi validado pelo usuário no app.
+- Revisão (/review): corrige o desvio da T4. Fora da operação tributável o ISS retido é zero, não desconhecido: o `{valor_liquido}` é calculado sem ISS, em vez de barrar a emissão com a orientação de informar uma alíquota que o serviço já tinha. E a prévia deixa o total retido e o líquido em "-" quando o ISS é retido numa operação tributável sem alíquota, como a revisão da tela (R9).
