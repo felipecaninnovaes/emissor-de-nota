@@ -376,6 +376,11 @@ fn valor_liquido_da_descricao() {
     assert_eq!(valor_liquido(valor, &f, &t), None);
     t.issqn.aliquota = Some(p("2"));
     assert_eq!(valor_liquido(valor, &f, &t).unwrap().to_string(), "965.00");
+    // Fora da operação tributável não há ISS: o líquido é conhecido e não desconta ISS.
+    t.issqn.tributacao = nfse_core::modelo::TributacaoIssqn::Exportacao;
+    assert_eq!(valor_liquido(valor, &f, &t).unwrap().to_string(), "985.00");
+    t.issqn.aliquota = None;
+    assert_eq!(valor_liquido(valor, &f, &t).unwrap().to_string(), "985.00");
     assert!(texto_variaveis_desconhecidas("a descrição tem", &["valor_liquido".into()]).contains("alíquota"));
 }
 
@@ -3084,4 +3089,20 @@ async fn previa_nos_dois_leiautes() {
         let pdf = c.emissor.previa_pdf(&c.pedido, gerada_em()).await.unwrap();
         assert!(pdf.starts_with(b"%PDF-"), "{leiaute:?}");
     }
+}
+
+#[tokio::test]
+async fn previa_iss_retido_sem_aliquota_deixa_retencoes_e_liquido_em_traco() {
+    // R9: a revisão avisa que o líquido é "antes do ISS retido"; o PDF não pode mostrar
+    // retenções zeradas e o líquido cheio.
+    let c = cenario(vec![]).await;
+    let banco = c.emissor.banco();
+    let mut servico = banco.servico(c.pedido.servico_id).await.unwrap();
+    servico.tributacao.issqn.retencao = nfse_core::modelo::RetencaoIssqn::RetidoPeloTomador;
+    servico.tributacao.issqn.aliquota = None;
+    banco.salvar_servico(&servico).await.unwrap();
+    let (_, comp) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+    assert_eq!(comp.valores.iss_apurado, None);
+    assert_eq!(comp.valores.total_retido, None);
+    assert_eq!(comp.valores.liquido, None);
 }

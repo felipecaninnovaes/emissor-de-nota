@@ -27,9 +27,14 @@ pub struct ValoresEstimados {
 }
 
 impl ValoresEstimados {
-    /// O ISS é retido, mas a DPS não traz como calculá-lo: o líquido estimado não é confiável.
+    /// O ISS é retido numa operação tributável, mas a DPS não traz a alíquota (quem calcula é a
+    /// Sefin): o total retido e o líquido estimados não são confiáveis. Fora da operação
+    /// tributável não há ISS, e o retido é zero.
     pub fn iss_retido_desconhecido(&self, valores: &Valores) -> bool {
-        valores.issqn.retencao != RetencaoIssqn::NaoRetido && self.iss_retido.is_none()
+        let issqn = &valores.issqn;
+        issqn.retencao != RetencaoIssqn::NaoRetido
+            && issqn.tributacao == TributacaoIssqn::Tributavel
+            && self.iss_retido.is_none()
     }
 }
 
@@ -175,9 +180,12 @@ mod testes {
         let mut d = valores("1000");
         d.issqn.tributacao = TributacaoIssqn::Exportacao;
         d.issqn.aliquota = Some(p("2"));
+        d.issqn.retencao = RetencaoIssqn::RetidoPeloTomador;
         let e = estimar(&d);
         assert_eq!(e.aliquota, None);
         assert_eq!(e.iss_apurado, None);
         assert_eq!(e.liquido, v("1000"));
+        // Sem ISS na operação, o retido é zero, não desconhecido.
+        assert!(!e.iss_retido_desconhecido(&d));
     }
 }
