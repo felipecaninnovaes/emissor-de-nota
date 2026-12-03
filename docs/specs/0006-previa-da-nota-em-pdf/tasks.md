@@ -42,7 +42,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - emissor sem pasta de saída
   - Verificar: `just test -p nfse-db` e `just test -p nfse-emissor previa`
 
-- [ ] **T6** — Comando `gerar_previa_pdf`
+- [x] **T6** — Comando `gerar_previa_pdf`
   - Requisitos: R2, R3
   - Arquivos: `crates/app/src/comandos/emissao.rs`, `crates/app/src/comandos/dialogo.rs`, `crates/app/src/main.rs`
   - Teste: `comandos::emissao::testes::nome_sugerido` (CNPJ, CPF, `sem-tomador`, data)
@@ -69,3 +69,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 - T2: o `Complemento` ganhou `codigo_incidencia` (a DPS não traz `cLocIncid`; o emissor informa o município de incidência para a R8), e o prestador vai em `DadosPrestador`. A prévia também deixa o nDPS em "-" (R5).
 - T4: `estimar` recebe os `Valores` da DPS (e não a `Dps`), porque a montagem calcula `{valor_liquido}` antes de a DPS existir. Um caso de borda muda: ISS retido com alíquota numa operação não tributável (imunidade, exportação, não incidência) antes descontava o ISS do `{valor_liquido}` e agora dá "não pode ser calculado", como a revisão já tratava (sem ISS fora da operação tributável).
 - T5: a incidência da prévia é o município da empresa quando o serviço é prestado nele; fora dele fica em traço, porque quem decide (exceções do art. 3º da LC 116) é a Sefin. Falha de fonte ou do desenho vira `ErroEmissao::Pdf`, variante nova. Os testes conferem endereço, municípios e incidência pelo `Complemento` (`montar_previa`, `pub(crate)`).
+- T6: o comando solta a guarda do emissor antes do "Salvar como", para o diálogo aberto não segurar o emissor; o diálogo começa na pasta de saída, se houver.

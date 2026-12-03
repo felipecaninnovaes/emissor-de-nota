@@ -195,6 +195,7 @@ fn main() {
             comandos::servicos::exportar_servicos,
             comandos::servicos::desativar_servico,
             comandos::emissao::previa_dps,
+            comandos::emissao::gerar_previa_pdf,
             comandos::emissao::emitir,
             comandos::emissao::obter_mes_padrao,
             comandos::emissao::definir_mes_padrao,
