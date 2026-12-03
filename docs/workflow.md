@@ -33,12 +33,22 @@ Numa branch `feat/NNNN-slug`, para cada tarefa: teste falhando → implementaç�
 Dois subagentes em paralelo, sem acesso à conversa: `spec-reviewer` (rastreabilidade R# → código → teste, bugs com cenário) e `security-reviewer`. Achados são consolidados por severidade; estilo é descartado de propósito — um revisor instruído a achar problemas sempre acha algo, e corrigir tudo gera abstrações desnecessárias.
 
 ### 5. `/ship` — PR
-Verifica, organiza commits, push (com confirmação) e `gh pr create` com o template. **Gate:** CI verde + merge humano (rebase, sem squash).
+Verifica, organiza commits, push (com confirmação) e `gh pr create` com o template. **Gate:** CI verde + merge humano, local e com `--ff-only` (ver [Git](#git)).
 
 ## Git
 - `main` sempre verde e protegida; trabalho em branches curtas (`feat/`, `fix/`, `refactor/`, `docs/`, `chore/`), vida de horas a poucos dias.
 - Conventional Commits com título em português (`fix(emissor): ...`), validados pelo hook `commit-msg`. Código e comentários continuam em português ([AGENTS.md](../AGENTS.md)).
 - Merge sem squash: cada etapa conferida continua sendo um commit na `main`.
+- Merge **local, com `--ff-only`**, nunca pelo botão do GitHub: o "Rebase and merge" recria os commits e o GitHub não os assina, e a `main` perdeu as assinaturas assim de 11/11 a 03/12/2026. Com o CI verde e a branch em dia com a `main` (senão, rebase local, que assina de novo):
+
+  ```bash
+  git switch main
+  git pull --ff-only
+  git merge --ff-only feat/nome-da-branch
+  git push origin main
+  ```
+
+  O GitHub marca o PR como merged quando os commits chegam à `main`. O ruleset da `main` com "Require signed commits" impede o merge pelo botão.
 - Rebase na `main` antes do PR se houver conflito; force push só com `--force-with-lease` na própria branch.
 
 ## Onde cada regra vive
