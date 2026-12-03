@@ -323,12 +323,24 @@ pub async fn salvar_arquivo(
     inicial: String,
     nome: String,
 ) -> R<Option<String>> {
-    let dialogo = dialogo(&app, &titulo, &filtro, &extensoes, &inicial).set_file_name(nome);
-    let arquivo = resposta(|envio| {
+    let arquivo = salvar_como(&app, &titulo, &filtro, &extensoes, &inicial, &nome).await?;
+    Ok(arquivo.map(|a| a.display().to_string()))
+}
+
+/// O "salvar como" de [`salvar_arquivo`], para os comandos que gravam o arquivo eles mesmos.
+pub(crate) async fn salvar_como(
+    app: &tauri::AppHandle,
+    titulo: &str,
+    filtro: &str,
+    extensoes: &[String],
+    inicial: &str,
+    nome: &str,
+) -> R<Option<PathBuf>> {
+    let dialogo = dialogo(app, titulo, filtro, extensoes, inicial).set_file_name(nome);
+    resposta(|envio| {
         dialogo.save_file(move |a| {
             let _ = envio.send(a);
         })
     })
-    .await?;
-    Ok(arquivo.map(|a| a.display().to_string()))
+    .await
 }

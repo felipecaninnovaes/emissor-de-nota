@@ -385,6 +385,77 @@ pub async fn emitir(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Resultado
     Ok(concluir(emissor, resultado).await)
 }
 
+/// Nome sugerido no "salvar como" da prévia: `Previa-<CNPJ ou CPF do tomador>-<AAAA-MM-DD>.pdf`.
+fn nome_sugerido(tomador: Option<&nfse_core::modelo::Documento>, dia: NaiveDate) -> String {
+    use nfse_core::modelo::Documento;
+    let documento = match tomador {
+        Some(Documento::Cnpj(c)) => c.as_str(),
+        Some(Documento::Cpf(c)) => c.as_str(),
+        None => "sem-tomador",
+    };
+    format!("Previa-{documento}-{}.pdf", dia.format("%Y-%m-%d"))
+}
+
+#[derive(Serialize)]
+pub struct PreviaPdfDto {
+    caminho: String,
+    /// O PDF foi gravado, mas não abriu no visualizador do sistema.
+    aviso: Option<String>,
+}
+
+/// Gera a prévia da NFS-e em PDF (sem valor fiscal), pergunta onde gravar e abre o arquivo.
+/// Não reserva número nem fala com a Sefin (spec 0006). `None` se o diálogo for cancelado.
+#[tauri::command]
+pub async fn gerar_previa_pdf(
+    app: tauri::AppHandle,
+    estado: State<'_, Estado>,
+    pedido: PedidoDto,
+) -> R<Option<PreviaPdfDto>> {
+    let mut pedido = pedido.pedido()?;
+    completar_mes(&estado, &mut pedido).await?;
+    let gerada_em = nfse_emissor::agora_brasilia().naive_local();
+    // O PDF sai antes do diálogo: com erro, nada é perguntado nem gravado. A guarda do emissor é
+    // solta antes do diálogo, que espera o operador.
+    let (pdf, tomador, pasta) = {
+        let guarda = emissor!(estado);
+        let emissor = guarda.as_ref().expect("verificado");
+        let pdf = emissor.previa_pdf(&pedido, gerada_em).await.map_err(texto)?;
+        let tomador = match pedido.tomador {
+            Some(id) => Some(
+                emissor
+                    .banco()
+                    .tomador(pedido.empresa_id, id)
+                    .await
+                    .map_err(texto)?
+                    .tomador
+                    .documento,
+            ),
+            None => None,
+        };
+        let pasta = emissor.pasta().map(|p| p.display().to_string()).unwrap_or_default();
+        (pdf, tomador, pasta)
+    };
+    let nome = nome_sugerido(tomador.as_ref(), gerada_em.date());
+    let extensoes = ["pdf".to_owned()];
+    let Some(caminho) =
+        super::dialogo::salvar_como(&app, "Salvar prévia da NFS-e", "PDF", &extensoes, &pasta, &nome).await?
+    else {
+        return Ok(None);
+    };
+    let destino = caminho.clone();
+    tokio::task::spawn_blocking(move || nfse_emissor::arquivo::gravar(&destino, &pdf))
+        .await
+        .map_err(texto)?
+        .map_err(|e| format!("{}: {e}", caminho.display()))?;
+    let aviso = super::comum::abrir_no_sistema(&caminho)
+        .err()
+        .map(|e| format!("A prévia foi gravada, mas não abriu no visualizador: {e}"));
+    Ok(Some(PreviaPdfDto {
+        caminho: caminho.display().to_string(),
+        aviso,
+    }))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -403,6 +474,23 @@ mod testes {
         assert_eq!(primeiro_dia(d(2026, 10, 20), false), d(2026, 10, 1));
         assert_eq!(primeiro_dia(d(2026, 10, 20), true), d(2026, 9, 1));
         assert_eq!(primeiro_dia(d(2026, 1, 1), true), d(2025, 12, 1));
+    }
+
+    #[test]
+    fn nome_sugerido() {
+        use nfse_core::modelo::Documento;
+        let dia = NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
+        let cnpj = Documento::Cnpj(nfse_core::Cnpj::parse("12ABC34501DE35").unwrap());
+        let cpf = Documento::Cpf(nfse_core::Cpf::parse("52998224725").unwrap());
+        assert_eq!(
+            super::nome_sugerido(Some(&cnpj), dia),
+            "Previa-12ABC34501DE35-2026-12-02.pdf"
+        );
+        assert_eq!(
+            super::nome_sugerido(Some(&cpf), dia),
+            "Previa-52998224725-2026-12-02.pdf"
+        );
+        assert_eq!(super::nome_sugerido(None, dia), "Previa-sem-tomador-2026-12-02.pdf");
     }
 
     #[test]
