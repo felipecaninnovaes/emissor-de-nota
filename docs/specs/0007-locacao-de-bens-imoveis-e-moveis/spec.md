@@ -22,7 +22,7 @@ A tabela acima é um resumo. A planilha do anexo VIII é mais restrita:
 - 020102 só aparece com a NBS 1.1002.20.00.
 - 200026 só aparece no 99.03.01.
 - 030101/200048 só aparecem no 99.03.01 com a NBS 1.1002.10.00.
-- 99.03.04 e 99.03.05 não listam `cClassTrib`.
+- 99.03.02 a 99.03.05 aceitam só 200027 e 221001 (99.03.04 e 99.03.05, só 200027).
 
 Por isso, a conferência de R8 usa a tabela gerada da planilha (`dados/correlacao-locacao.tsv`), não este resumo.
 
@@ -53,7 +53,7 @@ O CNPJ técnico em si não exige mudança: no leiaute é um CNPJ comum em `prest
 | R5 | A DPS de nota 99.03 leva `IBSCBS/imovel` na ordem do XSD da NT 009: `cMun`, `gLocacao` (`pCopropriedade`, `vTotOper`, `vDescIncondTot` e `vDescCondTot` quando houver, `dVencOrig` quando houver) e um `gUnidImob` por unidade (`inscImobFisc` se houver, `cCIB` ou `end`, um `gAjusteBCLocImoveis` por ajuste com `tpAjusteBCLocImoveis`, `xTpAjusteBCLocImoveis` só no tipo 99, e o valor). | obrigatório |
 | R6 | Na tela Emitir, com um serviço de subitem 99.04, a nota leva de 1 a 1.000 bens móveis (NCM com 8 dígitos, descrição de até 150 caracteres e quantidade de 1 a 999), gerados em `IBSCBS/bensMoveis` na ordem do XSD. | obrigatório |
 | R7 | `Emissor::validar` recusa, antes de reservar número, junto dos outros problemas: nota 99.03 sem imóvel ou sem unidade; unidade sem CIB nem endereço; CIB fora do formato `TSCodCIB`; copropriedade fora de (0; 100]; ajuste de tipo 01 a 04 com NBS diferente de 1.1002.10.00 e 1.1002.20.00; ajuste tipo 04 com NBS diferente de 1.1002.10.00; tipo 99 sem descrição; nota 99.04 sem bem móvel ou com NCM inválido. | obrigatório |
-| R8 | `Emissor::validar` recusa nota 99.03 ou 99.04 cujo serviço tenha NBS, cIndOp ou cClassTrib fora das combinações do anexo VIII, indicando a combinação aceita. A tabela de correlação é gerada da planilha do anexo VIII e fica no backend (`nfse-core`), não no JS. Onde o anexo não lista `cClassTrib` (99.03.04 e 99.03.05), só NBS e cIndOp são conferidos. | obrigatório |
+| R8 | `Emissor::validar` recusa nota 99.03 ou 99.04 cujo serviço tenha NBS, cIndOp ou cClassTrib fora das combinações do anexo VIII, indicando a combinação aceita. A tabela de correlação é gerada da planilha do anexo VIII e fica no backend (`nfse-core`), não no JS. | obrigatório |
 | R16 | O serviço de subitem 99.03 ou 99.04 usa `tribISSQN` 4 (não incidência): o cadastro do serviço e `Emissor::validar` recusam outro valor (Q3). | obrigatório |
 | R9 | Imóvel ou bens móveis em serviço que não seja 99.03 ou 99.04 não vão para a DPS: a tela Emitir só mostra esses campos para os subitens correspondentes, e `Emissor::validar` recusa o pedido que os traga para outro subitem. | obrigatório |
 | R10 | A revisão e a prévia em PDF (spec 0006) mostram o imóvel (município, copropriedade, unidades e ajustes) ou os bens móveis, e o DANFSe lê `gLocacao`, `gUnidImob` e `vCalcAjusteBCLocImoveis` da NFS-e autorizada. | desejável |
@@ -127,3 +127,4 @@ Cada critério vira pelo menos um teste.
 | 2026-12-03 | R1 com a origem dos códigos 99.03/99.04 (anexo VIII); Q6 resolvida | O anexo B v1.01 de 22/01/2026 só tem o 99.01.01 no item 99 |
 | 2026-12-03 | Aprovada | Revisão do usuário |
 | 2026-12-03 | Q1 e Q3 resolvidas (CA6 = 333,30; R16 e CA21 novos); R8 passa a usar a tabela gerada da planilha do anexo VIII (CA22 novo) | Decisões do usuário no `/plan`; a planilha tem restrições que o resumo de Contexto não mostra |
+| 2026-12-03 | Corrigida a nota sobre o anexo VIII: 99.03.04 e 99.03.05 listam `cClassTrib` (200027); R8 confere sempre os quatro códigos | Leitura da planilha na T2 (a anterior desalinhava colunas vazias) |

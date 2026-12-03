@@ -16,7 +16,7 @@
 
 **Correlação do anexo VIII.** É gerada da planilha oficial, no padrão de `class-trib.tsv` e `lista-servicos-nacional.tsv`, e não copiada da tabela-resumo da spec:
 - O exemplo `gerar_lista_servicos` passa a aceitar o anexo VIII como segundo argumento. Ele acrescenta 99.03.01–05 e 99.04.01 à lista e grava `dados/correlacao-locacao.tsv` com `cTribNac`, `NBS`, `cIndOp` e `cClassTrib`.
-- A planilha é hierárquica: a célula vazia herda a de cima dentro do bloco do `cTribNac`. Se nenhuma linha do bloco tem `cClassTrib` (caso do 99.03.04 e do 99.03.05), a coluna fica vazia e o emissor não confere o `cClassTrib`, só NBS e cIndOp.
+- A planilha é hierárquica: a célula vazia herda a de cima dentro do bloco do `cTribNac`. Todo bloco de locação tem NBS, cIndOp e `cClassTrib`, e o gerador falha se faltar algum.
 - `nfse_core::locacao::tipo_de_locacao(cTribNac)` diz se o subitem é imóvel ou bem móvel. `combinacoes(cTribNac)` devolve as combinações aceitas, que entram na mensagem de erro.
 
 **Regras.** As checagens de R7, R8, R9, R12 e Q3 ficam em `Dps::validar` (`modelo.rs:504`), no padrão de obra (`modelo.rs:598-622`). `Emissor::validar_com` define o leiaute (`nfse-emissor/src/lib.rs:404`) antes de chamar `gerar_dps`, então tudo é recusado antes de reservar número. O `tribISSQN` 4 também é exigido em `Servico::validar` (`nfse-db/src/servicos.rs:106`).
@@ -91,7 +91,6 @@
 ## Riscos e mitigação
 - Rodar o app aplica a migração 0011 no banco real em `%APPDATA%`. Para testar, usar uma cópia do banco.
 - Regras da NT 009 não cobertas aqui (E0937/E0938, Q2, Q4, Q5) seguem a spec: unidade sempre, ajuste maior aceito e pelo menos um bem móvel. Rejeição da Sefin vira ajuste.
-- Os 99.03.04 e 99.03.05 ficam sem conferência de `cClassTrib`, porque o anexo VIII não lista nenhum. A Sefin decide.
 
 ## Rollback
 Reverter os commits. A tabela `imovel` fica sem uso, sem efeito nos bancos já migrados, e as DPS antigas não têm os campos novos.

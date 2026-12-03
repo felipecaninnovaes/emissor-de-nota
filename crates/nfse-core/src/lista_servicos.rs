@@ -61,6 +61,27 @@ mod testes {
         }
     }
 
+    /// O anexo B de 22/01/2026 só tem o 99.01.01 no item 99; a locação vem do anexo VIII (spec 0007, R1).
+    #[test]
+    fn locacao_vem_do_anexo_viii() {
+        assert!(fonte().contains("anexo_viii"), "fonte: {}", fonte());
+        assert_eq!(
+            por_codigo("990301").map(|i| i.descricao),
+            Some("Locação de Bens Imóveis")
+        );
+        assert_eq!(
+            por_codigo("990401").map(|i| i.descricao),
+            Some("Locação de Bens Móveis")
+        );
+        for codigo in ["990302", "990303", "990304", "990305"] {
+            assert!(por_codigo(codigo).is_some(), "{codigo}");
+        }
+        assert_eq!(
+            por_codigo("990301").map(|i| i.grupo),
+            por_codigo("990101").map(|i| i.grupo)
+        );
+    }
+
     #[test]
     fn busca_por_nome_sem_acento() {
         let achados = buscar("contabil", 10);

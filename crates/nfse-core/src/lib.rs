@@ -5,6 +5,7 @@ pub mod documento;
 pub mod dps;
 pub mod ind_operacao;
 pub mod lista_servicos;
+pub mod locacao;
 pub mod modelo;
 pub mod municipios;
 pub mod nbs;

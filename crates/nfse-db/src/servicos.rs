@@ -382,6 +382,29 @@ mod testes {
         assert_eq!(banco.servicos(empresa.id).await.unwrap().len(), 2);
     }
 
+    /// Spec 0007, CA1: os subitens de locação vêm do anexo VIII e o cadastro os aceita.
+    #[tokio::test]
+    async fn salva_servico_de_locacao() {
+        assert!(nfse_core::lista_servicos::por_codigo("990301").is_some());
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let mut s = honorarios(empresa.id);
+        s.nome = "Aluguel".into();
+        s.descricao = "ALUGUEL REFERENTE A {mes_ref}".into();
+        s.codigo_trib_nac = "990301".into();
+        s.nbs = Some("110022000".into());
+        s.tributacao.issqn.tributacao = nfse_core::modelo::TributacaoIssqn::NaoIncidencia;
+        s.tributacao.ibs_cbs = Some(IbsCbs {
+            consumo_pessoal: None,
+            indicador_operacao: "020101".into(),
+            destinatario_diferente_do_tomador: false,
+            cst: "200".into(),
+            classificacao_tributaria: "200027".into(),
+            governamental: None,
+        });
+        let id = banco.salvar_servico(&s).await.unwrap();
+        assert_eq!(banco.servico(id).await.unwrap().codigo_trib_nac, "990301");
+    }
+
     #[tokio::test]
     async fn valida_codigos() {
         let (banco, _, empresa) = banco_com_empresa().await;

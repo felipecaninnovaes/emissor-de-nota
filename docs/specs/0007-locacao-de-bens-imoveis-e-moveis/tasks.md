@@ -8,7 +8,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: —
   - Verificar: `just check`
 
-- [ ] **T2** — Lista nacional com 99.03/99.04 e tabela de correlação do anexo VIII
+- [x] **T2** — Lista nacional com 99.03/99.04 e tabela de correlação do anexo VIII
   - Requisitos: R1, R8 (dados)
   - Arquivos:
     - `crates/nfse-core/examples/gerar_lista_servicos.rs` (2º argumento: anexo VIII)
@@ -18,7 +18,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
     - `docs/desenvolvimento.md` (comando do gerador)
   - Teste:
     - `lista_servicos::testes`: 990301 e 990401 com a descrição do anexo VIII
-    - `locacao::testes`: combinações do 99.03.01, incluindo 020102 só com 1.1002.20.00
+    - `locacao::testes`: combinações do 99.03 e do 99.04, incluindo 020102 só com 1.1002.20.00
     - `nfse-db` `servicos::testes`: serviço 990301 salvo (CA1)
   - Verificar: `just test -p nfse-core`, `just test -p nfse-db servico`
   - As planilhas ficam na raiz do projeto e **não entram no commit**.
@@ -98,3 +98,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T2: o gerador exige os dois anexos e grava a correlação com `cClassTrib` sempre presente; a leitura que indicava 99.03.04/05 sem `cClassTrib` estava errada (colunas desalinhadas), e a spec e o plano foram corrigidos.

@@ -1,4 +1,4 @@
-# fonte: anexo_b-nbs2-lista_servico_nacional-snnfse-v1-01-20260122.xlsx
+# fonte: anexo-b-nbs2-lista-servico-nacional-snnfse-v1.01-20260122.xlsx; anexo_viii-tabela-correlacao-v01-02-00-20261026.xlsx
 010101	Análise e desenvolvimento de sistemas.	Serviços de Informática e congêneres.
 010201	Programação.	Serviços de Informática e congêneres.
 010301	Processamento de dados, textos, imagens, vídeos, páginas eletrônicas, aplicativos e sistemas de informação, entre outros formatos, e congêneres.	Serviços de Informática e congêneres.
@@ -337,3 +337,9 @@
 390101	Serviços de ourivesaria e lapidação (quando o material for fornecido pelo tomador do serviço).	Serviços de ourivesaria e lapidação.
 400101	Obras de arte sob encomenda.	Serviços relativos a obras de arte sob encomenda.
 990101	Serviços sem a incidência de ISSQN e ICMS	Serviços sem a incidência de ISSQN e ICMS
+990301	Locação de Bens Imóveis	Serviços sem a incidência de ISSQN e ICMS
+990302	Cessão Onerosa de Bens Imóveis	Serviços sem a incidência de ISSQN e ICMS
+990303	Arrendamento de Bens Imóveis	Serviços sem a incidência de ISSQN e ICMS
+990304	Servidão, Cessão de Uso ou de Espaço de Bens Imóveis (quando não caracterizem operações tributáveis pelo ISSQN)	Serviços sem a incidência de ISSQN e ICMS
+990305	Permissão de Uso ou Direito de Passagem de Bens Imóveis (quando não caracterizem operações tributáveis pelo ISSQN)	Serviços sem a incidência de ISSQN e ICMS
+990401	Locação de Bens Móveis	Serviços sem a incidência de ISSQN e ICMS
