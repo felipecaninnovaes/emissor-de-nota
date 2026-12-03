@@ -1,6 +1,6 @@
 # 0019 — Cadastro de imóveis em JSON e cópia do imóvel na nota de locação
 
-Estado: proposta.
+Estado: aceita (03/12/2026).
 
 **Contexto.** A nota de locação de imóvel (subitem 99.03, NT 009, [spec 0007](../specs/0007-locacao-de-bens-imoveis-e-moveis/spec.md)) leva o grupo `IBSCBS/imovel` (`imovel` dentro de `IBSCBS`). Esse grupo tem:
 - o município do imóvel;
