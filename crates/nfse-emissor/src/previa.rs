@@ -48,6 +48,9 @@ impl<C: Conector> Emissor<C> {
         let empresa = &validacao.empresa;
         let (xml, _) = nfse_xml::gerar_dps(dps)?;
         let estimados = valores::estimar(&dps.valores);
+        // ISS retido sem alíquota: a revisão avisa que o líquido é "antes do ISS retido"; o PDF
+        // deixa o total retido e o líquido em traço, em vez de valores que o tomador não vai pagar.
+        let conhecido = !estimados.iss_retido_desconhecido(&dps.valores);
         let endereco_emit = self
             .banco
             .ultima_nfse_autorizada(empresa.id, dps.ambiente)
@@ -90,8 +93,8 @@ impl<C: Conector> Emissor<C> {
                 base_calculo: Some(estimados.base_calculo.to_string()),
                 aliquota: estimados.aliquota.map(|a| a.to_string()),
                 iss_apurado: estimados.iss_apurado.map(|v| v.to_string()),
-                total_retido: Some(estimados.total_retido.to_string()),
-                liquido: Some(estimados.liquido.to_string()),
+                total_retido: conhecido.then(|| estimados.total_retido.to_string()),
+                liquido: conhecido.then(|| estimados.liquido.to_string()),
             },
             gerada_em,
         };
