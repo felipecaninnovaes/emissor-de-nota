@@ -182,19 +182,13 @@ pub async fn previa_dps(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Previ
     let retencao_condicional = tomador.is_some()
         && (t.retencoes.aplicar != AplicarRetencao::Sempre || t.aplicar_retencao_iss != AplicarRetencao::Sempre);
     let f = &dps.valores.federais;
-    let retido: i64 = [f.retencao_irrf, f.retencao_cp, f.retencao_csll]
-        .into_iter()
-        .flatten()
-        .map(|v| v.centesimos())
-        .sum();
+    // A mesma estimativa da prévia em PDF (spec 0006, R9).
+    let estimados = nfse_emissor::valores::estimar(&dps.valores);
+    let retido = estimados.retencoes_federais.centesimos();
     let valor_nota = dps.valores.servico;
-    let issqn = &dps.valores.issqn;
-    let iss_valor = issqn
-        .aliquota
-        .filter(|_| issqn.tributacao == nfse_core::modelo::TributacaoIssqn::Tributavel)
-        .map(|a| valor_nota.aplicar(a));
-    let iss_retido = issqn.retencao != nfse_core::modelo::RetencaoIssqn::NaoRetido;
-    let iss_retido_valor = iss_valor.filter(|_| iss_retido);
+    let iss_valor = estimados.iss_apurado;
+    let iss_retido = dps.valores.issqn.retencao != nfse_core::modelo::RetencaoIssqn::NaoRetido;
+    let iss_retido_valor = estimados.iss_retido;
     let (pis, cofins) = f
         .pis_cofins
         .as_ref()
@@ -245,11 +239,8 @@ pub async fn previa_dps(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Previ
         descricao: dps.servico.descricao,
         valor: dps.valores.servico.to_string(),
         competencia: dps.competencia.format("%d/%m/%Y").to_string(),
-        retencao_federal: (retido > 0).then(|| Valor::de_centesimos(retido).to_string()),
-        valor_liquido: (retido > 0 || iss_retido_valor.is_some()).then(|| {
-            let iss = iss_retido_valor.map_or(0, Valor::centesimos);
-            Valor::de_centesimos(dps.valores.servico.centesimos() - retido - iss).to_string()
-        }),
+        retencao_federal: (retido > 0).then(|| estimados.retencoes_federais.to_string()),
+        valor_liquido: (retido > 0 || iss_retido_valor.is_some()).then(|| estimados.liquido.to_string()),
         iss_retido,
         iss_retido_valor: formatado(iss_retido_valor),
         retencao_irrf: formatado(f.retencao_irrf),

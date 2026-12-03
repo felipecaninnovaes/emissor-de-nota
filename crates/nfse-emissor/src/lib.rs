@@ -16,6 +16,7 @@ pub mod pedido_email;
 pub mod planilha;
 pub mod planilha_servicos;
 pub mod planilha_tomadores;
+pub mod valores;
 
 mod cancelamento;
 mod copia;
