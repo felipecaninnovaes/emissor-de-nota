@@ -31,7 +31,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `valores::testes::*` (CA10: ISS retido, retenções federais, desconto incondicionado, Simples com ISS no DAS); testes de `montagem` sobre `{valor_liquido}` continuam verdes
   - Verificar: `just test -p nfse-emissor` e `just test -p emissor-nfse`
 
-- [ ] **T5** — `ultima_nfse_autorizada` e `Emissor::previa_pdf`
+- [x] **T5** — `ultima_nfse_autorizada` e `Emissor::previa_pdf`
   - Requisitos: R2, R7, R8, R11
   - Arquivos: `crates/nfse-db/src/dps.rs`, `crates/nfse-emissor/src/previa.rs`, `crates/nfse-emissor/src/lib.rs`, `crates/nfse-emissor/src/testes.rs`
   - Teste: `testes::previa_*`
@@ -68,3 +68,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o `Complemento` ganhou `codigo_incidencia` (a DPS não traz `cLocIncid`; o emissor informa o município de incidência para a R8), e o prestador vai em `DadosPrestador`. A prévia também deixa o nDPS em "-" (R5).
 - T4: `estimar` recebe os `Valores` da DPS (e não a `Dps`), porque a montagem calcula `{valor_liquido}` antes de a DPS existir. Um caso de borda muda: ISS retido com alíquota numa operação não tributável (imunidade, exportação, não incidência) antes descontava o ISS do `{valor_liquido}` e agora dá "não pode ser calculado", como a revisão já tratava (sem ISS fora da operação tributável).
+- T5: a incidência da prévia é o município da empresa quando o serviço é prestado nele; fora dele fica em traço, porque quem decide (exceções do art. 3º da LC 116) é a Sefin. Falha de fonte ou do desenho vira `ErroEmissao::Pdf`, variante nova. Os testes conferem endereço, municípios e incidência pelo `Complemento` (`montar_previa`, `pub(crate)`).

@@ -570,6 +570,25 @@ impl Banco {
         Ok(gravada)
     }
 
+    /// Última NFS-e autorizada (e não cancelada nem substituída) da empresa no ambiente. A prévia
+    /// tira dela o endereço do prestador, que a Sefin preenche pelo CNC.
+    pub async fn ultima_nfse_autorizada(&self, empresa_id: i64, ambiente: Ambiente) -> Resultado<Option<NfseGravada>> {
+        let id: Option<i64> = sqlx::query(
+            "SELECT nfse.id FROM nfse JOIN dps ON dps.id = nfse.dps_id
+             WHERE dps.empresa_id = ? AND dps.ambiente = ? AND dps.situacao = 'autorizada'
+             ORDER BY nfse.id DESC LIMIT 1",
+        )
+        .bind(empresa_id)
+        .bind(ambiente_texto(ambiente))
+        .fetch_optional(self.pool())
+        .await?
+        .map(|r| r.get(0));
+        match id {
+            Some(id) => Ok(Some(self.nfse(id).await?)),
+            None => Ok(None),
+        }
+    }
+
     /// Id da NFS-e gravada com esta chave de acesso.
     pub async fn nfse_id_por_chave(&self, chave: &str) -> Resultado<Option<i64>> {
         Ok(sqlx::query("SELECT id FROM nfse WHERE chave = ?")
@@ -708,6 +727,39 @@ pub(crate) mod testes {
             valor_servico: Valor::parse("1500").unwrap(),
             competencia: chrono::NaiveDate::from_ymd_opt(2026, 10, 16).unwrap(),
         }
+    }
+
+    #[tokio::test]
+    async fn ultima_nfse_autorizada_por_empresa_e_ambiente() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let ultima = |ambiente| {
+            let banco = banco.clone();
+            async move {
+                banco
+                    .ultima_nfse_autorizada(empresa.id, ambiente)
+                    .await
+                    .unwrap()
+                    .map(|n| n.chave)
+            }
+        };
+        assert_eq!(ultima(Ambiente::Homologacao).await, None);
+
+        let mut chaves = Vec::new();
+        let mut ids = Vec::new();
+        for fim in ["1", "2"] {
+            let r = banco.reservar_dps(empresa.id).await.unwrap();
+            banco.registrar_envio(r.id, &modelo_para(&r), "<DPS/>").await.unwrap();
+            let mut nfse = nfse_recebida();
+            nfse.chave.replace_range(nfse.chave.len() - 1.., fim);
+            ids.push(banco.registrar_autorizacao(r.id, &nfse).await.unwrap().id);
+            chaves.push(nfse.chave);
+        }
+        assert_eq!(ultima(Ambiente::Homologacao).await.as_ref(), Some(&chaves[1]));
+        assert_eq!(ultima(Ambiente::Producao).await, None, "a nota é de outro ambiente");
+
+        // Cancelada não conta: volta para a anterior.
+        banco.registrar_cancelamento(ids[1], "<evento/>").await.unwrap();
+        assert_eq!(ultima(Ambiente::Homologacao).await.as_ref(), Some(&chaves[0]));
     }
 
     #[tokio::test]

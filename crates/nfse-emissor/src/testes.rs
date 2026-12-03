@@ -2931,3 +2931,157 @@ async fn email_tomador_novo_com_outro_documento_e_recusado() {
     assert_eq!(banco.pessoa_por_documento("52998224725").await.unwrap(), None);
     assert!(c.sefin.recebidos().is_empty());
 }
+
+// ---- Prévia em PDF (spec 0006) ----
+
+fn gerada_em() -> chrono::NaiveDateTime {
+    NaiveDate::from_ymd_opt(2026, 12, 2)
+        .and_then(|d| d.and_hms_opt(14, 30, 0))
+        .unwrap()
+}
+
+/// NFS-e simulada com o endereço que a Sefin tira do CNC no grupo `emit`.
+fn nfse_com_endereco() -> NfseAutorizada {
+    let mut n = nfse_autorizada();
+    n.xml = n.xml.replace(
+        "<cStat>100</cStat>",
+        concat!(
+            "<cStat>100</cStat><emit><CNPJ>11222333000181</CNPJ><xNome>EMPRESA TESTE LTDA</xNome>",
+            "<enderNac><xLgr>RUA DO CNC</xLgr><nro>10</nro><xBairro>CENTRO</xBairro>",
+            "<cMun>3511102</cMun><UF>SP</UF><CEP>15800000</CEP></enderNac></emit>"
+        ),
+    );
+    n
+}
+
+#[tokio::test]
+async fn previa_nao_reserva_numero_nem_chama_a_sefin() {
+    // CA2 (R2), com o emissor sem pasta de saída (fontes do sistema).
+    let c = cenario(vec![]).await;
+    let banco = c.emissor.banco();
+    let empresa = c.pedido.empresa_id;
+    let numero = banco.proximo_numero(empresa, Ambiente::Producao, "1").await.unwrap();
+    let auditoria = banco.auditoria(1000).await.unwrap().len();
+
+    let pdf = c.emissor.previa_pdf(&c.pedido, gerada_em()).await.unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
+
+    assert_eq!(
+        banco.proximo_numero(empresa, Ambiente::Producao, "1").await.unwrap(),
+        numero
+    );
+    assert!(banco.listar_notas(empresa, None).await.unwrap().is_empty());
+    assert_eq!(banco.auditoria(1000).await.unwrap().len(), auditoria);
+    assert!(c.sefin.recebidos().is_empty());
+}
+
+#[tokio::test]
+async fn previa_de_pedido_invalido_e_erro() {
+    let c = cenario(vec![]).await;
+    let mut invalido = c.pedido.clone();
+    invalido.descricao = Some("   ".into());
+    assert!(matches!(
+        c.emissor.previa_pdf(&invalido, gerada_em()).await,
+        Err(ErroEmissao::Regra(_))
+    ));
+    assert!(
+        c.emissor
+            .banco()
+            .listar_notas(c.pedido.empresa_id, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn previa_prestador_do_cadastro_e_nomes_das_tabelas() {
+    // R7 (dados do cadastro) e R8 (municípios e cTribNac pelas tabelas embutidas).
+    let c = cenario(vec![]).await;
+    let (xml, comp) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+    assert!(xml.contains("<xDescServ>SERVIÇOS CONTÁBEIS REFERENTE A 09/2026</xDescServ>"));
+    assert_eq!(comp.prestador.nome.as_deref(), Some("EMPRESA TESTE LTDA"));
+    assert_eq!(comp.prestador.inscricao_municipal.as_deref(), Some("12345"));
+    assert!(comp.municipios.contains(&("3511102".into(), "Catanduva".into())));
+    assert_eq!(comp.codigo_incidencia.as_deref(), Some("3511102"));
+    let descricao = nfse_core::lista_servicos::por_codigo("171901").unwrap().descricao;
+    assert_eq!(comp.descricao_trib_nac.as_deref(), Some(descricao));
+    assert_eq!(comp.valores.liquido.as_deref(), Some("850.00"));
+    assert_eq!(comp.gerada_em, gerada_em());
+}
+
+#[tokio::test]
+async fn previa_fora_do_municipio_deixa_a_incidencia_para_a_sefin() {
+    let c = cenario(vec![]).await;
+    let mut pedido = c.pedido.clone();
+    pedido.local_prestacao = Some("3550308".into());
+    let (_, comp) = c.emissor.montar_previa(&pedido, gerada_em()).await.unwrap();
+    assert!(comp.municipios.contains(&("3550308".into(), "São Paulo".into())));
+    assert_eq!(comp.codigo_incidencia, None);
+}
+
+#[tokio::test]
+async fn previa_endereco_da_ultima_nota_autorizada() {
+    // CA7 (R7): sem nota, sem endereço ("-" no PDF); com nota, o `emit/enderNac` dela.
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_com_endereco()))]).await;
+    let (_, comp) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+    assert_eq!(comp.endereco_emit, None);
+
+    c.emissor.emitir(&c.pedido).await.unwrap();
+    let (_, comp) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+    let endereco = comp.endereco_emit.expect("endereço da nota autorizada");
+    assert_eq!(endereco.logradouro.as_deref(), Some("RUA DO CNC"));
+    assert_eq!(endereco.cep.as_deref(), Some("15800000"));
+}
+
+#[tokio::test]
+async fn previa_ignora_nota_do_outro_ambiente() {
+    // CA8 (R7): a nota é de Produção e a empresa passou para a Produção Restrita.
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_com_endereco()))]).await;
+    c.emissor.emitir(&c.pedido).await.unwrap();
+    let banco = c.emissor.banco();
+    let e = banco.empresa(c.pedido.empresa_id).await.unwrap();
+    banco
+        .atualizar_empresa(
+            e.id,
+            &NovaEmpresa {
+                cnpj: e.cnpj.clone(),
+                nome: e.nome.clone(),
+                inscricao_municipal: e.inscricao_municipal.clone(),
+                municipio_emissor: e.municipio_emissor.clone(),
+                regime: e.regime.clone(),
+                ambiente: Ambiente::Homologacao,
+                serie: e.serie.clone(),
+                telefone: e.telefone.clone(),
+                email: e.email.clone(),
+                chave_pix: e.chave_pix.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    let (_, comp) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+    assert_eq!(comp.endereco_emit, None);
+}
+
+#[tokio::test]
+async fn previa_nos_dois_leiautes() {
+    // CA4 (R11): a mesma DPS de `gerar_dps`, validada no XSD pelos testes do nfse-xml.
+    let c = cenario(vec![]).await;
+    for leiaute in [
+        nfse_core::modelo::LeiauteDps::Nt004,
+        nfse_core::modelo::LeiauteDps::Nt009,
+    ] {
+        c.emissor
+            .banco()
+            .definir_leiaute_dps(Ambiente::Producao, leiaute)
+            .await
+            .unwrap();
+        let (xml, _) = c.emissor.montar_previa(&c.pedido, gerada_em()).await.unwrap();
+        assert_eq!(
+            xml.contains("<finNFSe>"),
+            leiaute == nfse_core::modelo::LeiauteDps::Nt009
+        );
+        let pdf = c.emissor.previa_pdf(&c.pedido, gerada_em()).await.unwrap();
+        assert!(pdf.starts_with(b"%PDF-"), "{leiaute:?}");
+    }
+}
