@@ -12,6 +12,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::dps::{DpsId, DpsIdInvalido, Inscricao};
+use crate::locacao::{BemMovel, IdentificacaoUnidade, Imovel, TipoLocacao};
 use crate::{Cnpj, Cpf, Percentual, Valor};
 
 /// Versão do leiaute gerado (`DPS/@versao`).
@@ -420,6 +421,12 @@ pub struct IbsCbs {
     /// `tpOper` e `tpEnteGov`: só quando o tomador é a administração pública.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub governamental: Option<OperacaoGovernamental>,
+    /// `imovel`: nota de locação de imóvel (subitem 99.03), só no leiaute NT 009.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imovel: Option<Imovel>,
+    /// `bensMoveis`: nota de locação de bens móveis (subitem 99.04), só no leiaute NT 009.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bens_moveis: Vec<BemMovel>,
 }
 
 /// Tipo de ente governamental (`tpEnteGov`): administração pública direta, autarquias e fundações.
@@ -680,8 +687,15 @@ impl Dps {
             }
         }
 
+        self.validar_ibs_cbs(&mut v);
+        self.validar_locacao(&mut v);
+        v.erros
+    }
+
+    /// Grupo `IBSCBS`: obrigatório para o regime regular desde 08/2026.
+    fn validar_ibs_cbs(&self, v: &mut Validador) {
         // Reforma Tributária: grupo IBSCBS obrigatório para o regime regular desde 08/2026.
-        if self.ibs_cbs.is_none() && p.regime.simples == SituacaoSimples::NaoOptante {
+        if self.ibs_cbs.is_none() && self.prestador.regime.simples == SituacaoSimples::NaoOptante {
             v.erro(
                 "ibs_cbs",
                 "empresa fora do Simples Nacional deve informar IBS/CBS; preencha o grupo no cadastro do serviço",
@@ -704,7 +718,145 @@ impl Dps {
                 );
             }
         }
-        v.erros
+    }
+
+    /// Nota de locação (spec 0007): imóvel no 99.03 e bens móveis no 99.04, só na NT 009, com
+    /// `tribISSQN` de não incidência e NBS, cIndOp e cClassTrib do anexo VIII.
+    fn validar_locacao(&self, v: &mut Validador) {
+        let codigo = &self.servico.codigo_tributacao_nacional;
+        let tipo = crate::locacao::tipo_de_locacao(codigo);
+        let imovel = self.ibs_cbs.as_ref().and_then(|i| i.imovel.as_ref());
+        let bens = self.ibs_cbs.as_ref().map_or(&[][..], |i| &i.bens_moveis[..]);
+        if imovel.is_some() && tipo != Some(TipoLocacao::Imovel) {
+            v.erro(
+                "ibs_cbs.imovel",
+                "o imóvel só vai na nota de locação de imóvel (subitem 99.03)",
+            );
+        }
+        if !bens.is_empty() && tipo != Some(TipoLocacao::BensMoveis) {
+            v.erro(
+                "ibs_cbs.bens_moveis",
+                "os bens móveis só vão na nota de locação de bens móveis (subitem 99.04)",
+            );
+        }
+        let Some(tipo) = tipo else { return };
+        if self.leiaute == LeiauteDps::Nt004 {
+            v.erro(
+                "servico.codigo_tributacao_nacional",
+                "a nota de locação (99.03 e 99.04) exige o leiaute NT 009; troque em Configurações → Leiaute da DPS",
+            );
+            return;
+        }
+        if self.valores.issqn.tributacao != TributacaoIssqn::NaoIncidencia {
+            v.erro(
+                "valores.issqn.tributacao",
+                "a locação (99.03 e 99.04) não tem incidência de ISS; marque \"não incidência\" no serviço",
+            );
+        }
+        let Some(i) = &self.ibs_cbs else {
+            v.erro(
+                "ibs_cbs",
+                "a nota de locação exige o grupo IBS/CBS (cIndOp, CST e cClassTrib); preencha no cadastro do serviço",
+            );
+            return;
+        };
+        if let Some((campo, msg)) = crate::locacao::conferir_correlacao(
+            codigo,
+            self.servico.nbs.as_deref(),
+            &i.indicador_operacao,
+            &i.classificacao_tributaria,
+        ) {
+            v.erro(campo, msg);
+        }
+        match tipo {
+            TipoLocacao::Imovel => match imovel {
+                None => v.erro("ibs_cbs.imovel", "a nota de locação de imóvel exige o imóvel"),
+                Some(im) => validar_imovel(v, im, self.servico.nbs.as_deref()),
+            },
+            TipoLocacao::BensMoveis => validar_bens_moveis(v, bens),
+        }
+    }
+}
+
+fn validar_imovel(v: &mut Validador, im: &Imovel, nbs: Option<&str>) {
+    v.digitos("ibs_cbs.imovel.municipio", &im.municipio, 7, 7);
+    let l = &im.locacao;
+    let p = l.copropriedade.centesimos();
+    if p <= 0 || p > 10_000 {
+        v.erro(
+            "ibs_cbs.imovel.locacao.copropriedade",
+            "deve ser maior que 0 e no máximo 100,00%",
+        );
+    }
+    v.valor15("ibs_cbs.imovel.locacao.total_operacao", l.total_operacao);
+    v.opcional_valor15(
+        "ibs_cbs.imovel.locacao.desconto_incondicionado_total",
+        l.desconto_incondicionado_total,
+    );
+    v.opcional_valor15(
+        "ibs_cbs.imovel.locacao.desconto_condicionado_total",
+        l.desconto_condicionado_total,
+    );
+    if !(1..=99).contains(&im.unidades.len()) {
+        v.erro("ibs_cbs.imovel.unidades", "informe de 1 a 99 unidades imobiliárias");
+    }
+    for (n, u) in im.unidades.iter().enumerate() {
+        let campo = |c: &str| format!("ibs_cbs.imovel.unidades[{}].{c}", n + 1);
+        v.opcional_texto(&campo("inscricao_imobiliaria"), &u.inscricao_imobiliaria, 1, 30);
+        match &u.identificacao {
+            IdentificacaoUnidade::Cib(c) => {
+                if c.chars().count() != 8 {
+                    v.erro(&campo("cib"), "deve ter 8 caracteres");
+                }
+            }
+            IdentificacaoUnidade::Endereco(e) => {
+                v.digitos(&campo("endereco.cep"), &e.cep, 8, 8);
+                v.texto_xsd(&campo("endereco.logradouro"), &e.logradouro, 1, 255);
+                v.texto_xsd(&campo("endereco.numero"), &e.numero, 1, 60);
+                v.opcional_texto_xsd(&campo("endereco.complemento"), &e.complemento, 1, 156);
+                v.opcional_texto_xsd(&campo("endereco.bairro"), &e.bairro, 1, 60);
+            }
+        }
+        if u.ajustes.len() > 1000 {
+            v.erro(&campo("ajustes"), "no máximo 1.000 ajustes por unidade");
+        }
+        for (k, a) in u.ajustes.iter().enumerate() {
+            let campo = campo(&format!("ajustes[{}]", k + 1));
+            if let Some(aceitas) = a.tipo.nbs_aceitas()
+                && !nbs.is_some_and(|n| aceitas.contains(&n))
+            {
+                let lista: Vec<String> = aceitas.iter().map(|n| crate::locacao::nbs_com_pontos(n)).collect();
+                v.erro(
+                    &campo,
+                    format!("o ajuste do tipo {} só vale com a NBS {}", a.tipo, lista.join(" ou ")),
+                );
+            }
+            match (&a.descricao, a.tipo) {
+                (None, crate::locacao::TipoAjusteBc::Outros) => {
+                    v.erro(&campo, "o ajuste do tipo 99 (outros) exige a descrição")
+                }
+                (Some(d), _) => v.texto(&format!("{campo}.descricao"), d, 1, 150),
+                (None, _) => {}
+            }
+            v.valor15(&format!("{campo}.valor"), a.valor);
+        }
+    }
+}
+
+fn validar_bens_moveis(v: &mut Validador, bens: &[BemMovel]) {
+    if !(1..=1000).contains(&bens.len()) {
+        v.erro(
+            "ibs_cbs.bens_moveis",
+            "a nota de locação de bens móveis exige de 1 a 1.000 bens",
+        );
+    }
+    for (n, b) in bens.iter().enumerate() {
+        let campo = |c: &str| format!("ibs_cbs.bens_moveis[{}].{c}", n + 1);
+        v.digitos(&campo("ncm"), &b.ncm, 8, 8);
+        v.texto(&campo("descricao"), &b.descricao, 1, 150);
+        if !(1..=999).contains(&b.quantidade) {
+            v.erro(&campo("quantidade"), "deve ser de 1 a 999");
+        }
     }
 }
 
@@ -958,6 +1110,8 @@ pub(crate) mod testes {
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         assert!(!erro(&dps));
     }
@@ -974,6 +1128,8 @@ pub(crate) mod testes {
                 cst: cst.into(),
                 classificacao_tributaria: class.into(),
                 governamental: None,
+                imovel: None,
+                bens_moveis: Vec::new(),
             });
             erro(&dps)
         };

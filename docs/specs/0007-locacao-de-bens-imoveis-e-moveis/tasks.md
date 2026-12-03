@@ -23,10 +23,10 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Verificar: `just test -p nfse-core`, `just test -p nfse-db servico`
   - As planilhas ficam na raiz do projeto e **não entram no commit**.
 
-- [ ] **T3** — Tipos da locação e regras em `Dps::validar`; `tribISSQN` no cadastro do serviço
+- [x] **T3** — Tipos da locação e regras em `Dps::validar`; `tribISSQN` no cadastro do serviço
   - Requisitos: R7, R8, R9, R12, R16
-  - Arquivos: `crates/nfse-core/src/locacao.rs`, `crates/nfse-core/src/modelo.rs`, `crates/nfse-db/src/servicos.rs`
-  - Teste: `modelo::testes::locacao_*` (CA11, CA12, CA13, CA14, CA17, CA22 no nível da DPS); `servicos::testes::locacao_exige_nao_incidencia` (CA21)
+  - Arquivos: `crates/nfse-core/src/locacao.rs`, `crates/nfse-core/src/modelo.rs`, `crates/nfse-db/src/servicos.rs`, `docs/fiscal.md`
+  - Teste: `locacao::testes::*` (CA11, CA12, CA13, CA14, CA17, CA22 no nível da DPS); `servicos::testes::locacao_exige_nao_incidencia` (CA21)
   - Verificar: `just test -p nfse-core`, `just test -p nfse-db`
 
 - [ ] **T4** — `imovel` e `bensMoveis` na DPS da NT 009
@@ -99,3 +99,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o gerador exige os dois anexos e grava a correlação com `cClassTrib` sempre presente; a leitura que indicava 99.03.04/05 sem `cClassTrib` estava errada (colunas desalinhadas), e a spec e o plano foram corrigidos.
+- T3: os testes das regras ficaram em `locacao::testes` (perto dos tipos), não em `modelo::testes`; `Dps::validar` foi dividida (`validar_ibs_cbs`, `validar_locacao`) por passar de ~140 linhas. Os campos novos de `IbsCbs` entraram nos literais de teste de `nfse-xml` e `nfse-emissor`. `docs/fiscal.md` ganhou as regras já nesta tarefa.

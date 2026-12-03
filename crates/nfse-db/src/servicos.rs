@@ -116,6 +116,14 @@ impl Servico {
         if self.nome.trim().is_empty() || self.descricao.trim().is_empty() {
             return Err(ErroBanco::Regra("nome e descrição do serviço são obrigatórios".into()));
         }
+        if nfse_core::locacao::tipo_de_locacao(&self.codigo_trib_nac).is_some()
+            && self.tributacao.issqn.tributacao != nfse_core::modelo::TributacaoIssqn::NaoIncidencia
+        {
+            return Err(ErroBanco::Regra(
+                "a locação (99.03 e 99.04) não tem incidência de ISS: marque \"não incidência\" no ISS do serviço"
+                    .into(),
+            ));
+        }
         // código fora da tabela embutida passa (ela pode atrasar); o par CST/cClassTrib errado, não
         if let Some(i) = &self.tributacao.ibs_cbs
             && let Some(c) = nfse_core::class_trib::por_codigo(&i.classificacao_tributaria)
@@ -400,9 +408,25 @@ mod testes {
             cst: "200".into(),
             classificacao_tributaria: "200027".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         let id = banco.salvar_servico(&s).await.unwrap();
         assert_eq!(banco.servico(id).await.unwrap().codigo_trib_nac, "990301");
+    }
+
+    /// Spec 0007, CA21 (R16): serviço de locação só com ISS de não incidência.
+    #[tokio::test]
+    async fn locacao_exige_nao_incidencia() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let mut s = honorarios(empresa.id);
+        s.codigo_trib_nac = "990401".into();
+        match banco.salvar_servico(&s).await {
+            Err(ErroBanco::Regra(m)) => assert!(m.contains("não incidência"), "{m}"),
+            outro => panic!("esperava recusa: {outro:?}"),
+        }
+        s.tributacao.issqn.tributacao = nfse_core::modelo::TributacaoIssqn::NaoIncidencia;
+        assert!(banco.salvar_servico(&s).await.is_ok());
     }
 
     #[tokio::test]

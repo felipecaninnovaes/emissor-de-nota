@@ -4,7 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
-- Cadastro de serviços: a Lista de Serviços Nacional embutida passa a ter os subitens de locação 99.03.01 a 99.03.05 (bens imóveis) e 99.04.01 (bens móveis), do anexo VIII da Reforma Tributária. A emissão dessas notas vem nas próximas etapas.
+- Cadastro de serviços: a Lista de Serviços Nacional embutida passa a ter os subitens de locação 99.03.01 a 99.03.05 (bens imóveis) e 99.04.01 (bens móveis), do anexo VIII da Reforma Tributária. O serviço de locação só é salvo com o ISS de não incidência. A emissão dessas notas vem nas próximas etapas.
 - Leiaute NT 009: a DPS passa a levar o indicador do destinatário (`indDest`) fora do grupo do IBS/CBS, como exigem os esquemas da Sefin de 24/11/2026, que entram em Produção em 07/12/2026. Sem essa mudança, a DPS no leiaute NT 009 é recusada pelo novo esquema.
 - Emitir: botão **Prévia em PDF** na revisão. Gera um PDF no leiaute do DANFSe, com a marca d'água "PRÉVIA", sem QR code nem chave e com o aviso "sem valor fiscal", para o cliente conferir a nota antes da emissão. Não gasta número, não grava nada no banco nem fala com a Sefin; o PDF é salvo onde você escolher e abre no visualizador. Fica desabilitado enquanto a revisão tiver erros.
 - Revisão da emissão e variável `{valor_liquido}`: o valor líquido passa a sair da mesma conta da prévia em PDF. Com ISS retido numa operação que não é tributável (imunidade, exportação, não incidência), o `{valor_liquido}` deixa de descontar o ISS, como a revisão já mostrava: nessas operações não há ISS.

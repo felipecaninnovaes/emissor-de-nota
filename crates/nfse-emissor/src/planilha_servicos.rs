@@ -325,6 +325,8 @@ fn linha(numero: usize, campos: &BTreeMap<ColunaServico, String>) -> LinhaServic
             cst,
             classificacao_tributaria: classificacao.unwrap_or_else(|| "000001".into()),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         })
     } else {
         None
@@ -518,6 +520,8 @@ mod testes {
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         s.servico.tributacao.total_tributos = TotalTributos::Percentuais {
             federal: Percentual::parse("13.45").unwrap(),

@@ -296,6 +296,8 @@ mod testes {
             cst: "200".into(),
             classificacao_tributaria: "200029".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         };
         dps.ibs_cbs = Some(ibs.clone());
         let (xml, _) = gerar_dps(&dps).unwrap();
@@ -326,6 +328,8 @@ mod testes {
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         let (xml, _) = gerar_dps(&dps).unwrap();
         assert!(xml.contains("</toma><indDest>1</indDest><serv>"), "{xml}");
@@ -393,6 +397,8 @@ mod testes {
                 ente: nfse_core::modelo::EnteGovernamental::Municipio,
                 tipo_operacao: 1,
             }),
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         let mut fora_do_municipio = exemplo();
         fora_do_municipio.servico.municipio_prestacao = "3550308".into();
@@ -479,6 +485,8 @@ mod testes {
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         let mut nao_optante_com_retencoes = nao_optante.clone();
         nao_optante_com_retencoes.valores.federais.retencao_irrf = valor(2_250);
@@ -556,6 +564,8 @@ mod testes {
             cst: "200".into(),
             classificacao_tributaria: "200029".into(),
             governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         });
         let (xml, _) = gerar_dps(&dps).unwrap();
         assert!(xml.contains("<tpEmit>1</tpEmit><cLocEmi>"), "{xml}");
