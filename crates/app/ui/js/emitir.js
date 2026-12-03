@@ -438,6 +438,7 @@ async function revisar() {
     `Reter PIS/COFINS/CSLL de ${reais(previa.contribuicoes_dispensaveis ?? "0")}`;
   $("#reter-contribuicoes-limite").checked = previa.reter_contribuicoes_ate_o_limite;
   $("#confirmar-emissao").disabled = previa.erros.length > 0;
+  $("#previa-pdf").disabled = previa.erros.length > 0;
   $("#revisao").hidden = false;
   $("#revisao").scrollIntoView({ behavior: "smooth" });
 }
@@ -488,26 +489,53 @@ $("#voltar-edicao").addEventListener("click", () => {
   $("#valor").focus();
 });
 
-$("#confirmar-emissao").addEventListener("click", async () => {
-  // O pedido revisado; mudar o formulário durante o envio não troca o que já foi enviado.
-  const pedido = estado.pedido;
-  if (!pedido || emissaoEmCurso) return;
-  // Reforço: se o formulário mudou sem disparar os eventos que fecham a revisão, ela não vale mais.
+/**
+ * Reforço antes de emitir ou gerar a prévia: se o formulário mudou sem disparar os eventos que
+ * fecham a revisão, ela não vale mais. Devolve se o pedido revisado continua valendo.
+ */
+function revisaoAindaVale(pedido) {
   let atual = null;
   try {
     atual = JSON.stringify(montarPedido());
   } catch {
     // formulário incompleto agora: também difere do pedido revisado
   }
-  if (atual !== JSON.stringify(pedido)) {
-    descartarRevisao();
-    return toast("Os dados mudaram depois da revisão: revise a nota de novo antes de emitir.", true);
+  if (atual === JSON.stringify(pedido)) return true;
+  descartarRevisao();
+  toast("Os dados mudaram depois da revisão: revise a nota de novo.", true);
+  return false;
+}
+
+/** Prévia em PDF do pedido revisado (spec 0006): sem número, sem Sefin; o backend pergunta onde salvar. */
+$("#previa-pdf").addEventListener("click", async () => {
+  const pedido = estado.pedido;
+  if (!pedido || emissaoEmCurso || !revisaoAindaVale(pedido)) return;
+  const botao = $("#previa-pdf");
+  botao.disabled = true;
+  try {
+    const r = await chamar("gerar_previa_pdf", { pedido });
+    if (!r) return; // "Salvar como" cancelado: nada gravado
+    toast(`Prévia salva em ${r.caminho}`);
+    if (r.aviso) toast(r.aviso, true);
+  } catch (e) {
+    toast(String(e?.message ?? e), true);
+  } finally {
+    // A revisão pode ter sido descartada durante a geração; o botão volta como estava.
+    botao.disabled = false;
   }
+});
+
+$("#confirmar-emissao").addEventListener("click", async () => {
+  // O pedido revisado; mudar o formulário durante o envio não troca o que já foi enviado.
+  const pedido = estado.pedido;
+  if (!pedido || emissaoEmCurso) return;
+  if (!revisaoAindaVale(pedido)) return;
   if (atualizando) return toast("A atualização do sistema está em andamento; emita depois que ele abrir de novo.", true);
   emissaoEmCurso = true;
   const botao = $("#confirmar-emissao");
   botao.disabled = true;
   $("#revisar").disabled = true;
+  $("#previa-pdf").disabled = true;
   botao.textContent = "Enviando à Sefin...";
   const res = $("#resultado");
   try {
@@ -581,6 +609,7 @@ $("#confirmar-emissao").addEventListener("click", async () => {
     res.hidden = false;
     botao.disabled = false;
     $("#revisar").disabled = false;
+    $("#previa-pdf").disabled = false;
     botao.textContent = "Emitir nota";
   }
 });

@@ -48,7 +48,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `comandos::emissao::testes::nome_sugerido` (CNPJ, CPF, `sem-tomador`, data)
   - Verificar: `just test -p emissor-nfse`
 
-- [ ] **T7** — Interface, CHANGELOG e documentação
+- [x] **T7** — Interface, CHANGELOG e documentação
   - Requisitos: R1, R3
   - Arquivos: `crates/app/ui/index.html`, `crates/app/ui/js/emitir.js`, `CHANGELOG.md`, `docs/usuario.md`, `docs/fiscal.md`
   - Teste: manual no app (`just run`; sem emissão):
@@ -70,3 +70,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 - T4: `estimar` recebe os `Valores` da DPS (e não a `Dps`), porque a montagem calcula `{valor_liquido}` antes de a DPS existir. Um caso de borda muda: ISS retido com alíquota numa operação não tributável (imunidade, exportação, não incidência) antes descontava o ISS do `{valor_liquido}` e agora dá "não pode ser calculado", como a revisão já tratava (sem ISS fora da operação tributável).
 - T5: a incidência da prévia é o município da empresa quando o serviço é prestado nele; fora dele fica em traço, porque quem decide (exceções do art. 3º da LC 116) é a Sefin. Falha de fonte ou do desenho vira `ErroEmissao::Pdf`, variante nova. Os testes conferem endereço, municípios e incidência pelo `Complemento` (`montar_previa`, `pub(crate)`).
 - T6: o comando solta a guarda do emissor antes do "Salvar como", para o diálogo aberto não segurar o emissor; o diálogo começa na pasta de saída, se houver.
+- T7: a guarda de pedido alterado virou `revisaoAindaVale`, usada pelos dois botões, com a mensagem "revise a nota de novo" (sem "antes de emitir"). O roteiro manual foi validado pelo usuário no app.
