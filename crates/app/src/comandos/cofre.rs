@@ -73,12 +73,19 @@ async fn iniciar(app: AppHandle, estado: &Estado, banco: Banco, cofre: nfse_db::
     let mut pendencias: Vec<String> = restauracao.into_iter().collect();
     // Só a parte local fica no caminho da senha. Falhar nela não impede abrir: as DPS continuam
     // pendentes e são vistas na próxima abertura ou pelo "Verificar".
-    let a_consultar = emissor.preparar_pendentes().await.unwrap_or_else(|e| {
-        pendencias.push(format!(
-            "Não foi possível conferir os envios anteriores ({e}); use Verificar nas notas pendentes."
-        ));
-        Vec::new()
-    });
+    let a_consultar = match emissor.preparar_pendentes().await {
+        Ok(preparadas) => {
+            // Certificado vencido: a consulta falharia no mTLS, então avisa uma vez por empresa.
+            pendencias.extend(preparadas.puladas.iter().map(ToString::to_string));
+            preparadas.verificar
+        }
+        Err(e) => {
+            pendencias.push(format!(
+                "Não foi possível conferir os envios anteriores ({e}); use Verificar nas notas pendentes."
+            ));
+            Vec::new()
+        }
+    };
     *estado.emissor.write().await = Some(emissor);
     // A consulta à Sefin (até 90 s por DPS com ela fora do ar) e o backup automático (até centenas
     // de MB) rodam depois de a tela abrir.

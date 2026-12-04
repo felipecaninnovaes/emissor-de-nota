@@ -951,6 +951,110 @@ async fn certificado_ainda_nao_valido_recusa_emissao() {
     assert!(c.sefin.recebidos().is_empty());
 }
 
+/// Filial da empresa do cenário (mesma raiz de CNPJ, então o mesmo certificado de teste serve).
+async fn filial(c: &Cenario) -> i64 {
+    let banco = c.emissor.banco();
+    let empresa = banco
+        .cadastrar_empresa(&NovaEmpresa {
+            cnpj: Cnpj::parse("11222333000262").unwrap(),
+            nome: "FILIAL TESTE".into(),
+            inscricao_municipal: None,
+            municipio_emissor: "3511102".into(),
+            regime: RegimeTributario {
+                simples: SituacaoSimples::MeEpp,
+                apuracao_simples: Some(ApuracaoSimples::TudoNoSimples),
+                regime_especial: 0,
+            },
+            ambiente: Ambiente::Producao,
+            serie: "1".into(),
+            telefone: None,
+            email: None,
+            chave_pix: None,
+        })
+        .await
+        .unwrap();
+    banco
+        .importar_certificado(&c.emissor.cofre, empresa.id, PFX, "1234")
+        .await
+        .unwrap();
+    empresa.id
+}
+
+/// DPS da empresa que ficou `incerta` (enviada, sem resposta).
+async fn dps_sem_resposta(c: &Cenario, empresa_id: i64) -> i64 {
+    let banco = c.emissor.banco();
+    let empresa = banco.empresa(empresa_id).await.unwrap();
+    let reserva = banco.reservar_dps(empresa_id).await.unwrap();
+    let mut modelo: Dps = serde_json::from_str(include_str!("../../../exemplos/dps-exemplo.json")).unwrap();
+    modelo.prestador.documento = Documento::Cnpj(empresa.cnpj.clone());
+    modelo.municipio_emissor = empresa.municipio_emissor.clone();
+    modelo.serie = reserva.serie.clone();
+    modelo.numero = reserva.numero;
+    banco.registrar_envio(reserva.id, &modelo, "<DPS/>").await.unwrap();
+    banco.registrar_incerta(reserva.id, "timeout").await.unwrap();
+    reserva.id
+}
+
+#[tokio::test]
+async fn abertura_pula_empresa_com_certificado_vencido() {
+    // Só a DPS da filial chega à Sefin; a da empresa vencida faria o simulador parar.
+    let mut c = cenario(vec![Resposta::ConsultarDps(Ok(None))]).await;
+    c.emissor.janela_reconciliacao = chrono::Duration::zero();
+    let vencida = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    let id_filial = filial(&c).await;
+    let da_filial = dps_sem_resposta(&c, id_filial).await;
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+
+    let pendentes = c.emissor.preparar_pendentes().await.unwrap();
+    assert_eq!(pendentes.verificar, vec![da_filial]);
+
+    let resultados = c.emissor.reconciliar_pendentes().await.unwrap();
+    assert!(matches!(resultados.as_slice(), [(id, Ok(None))] if *id == da_filial));
+    assert!(c.sefin.roteiro_vazio());
+    let banco = c.emissor.banco();
+    assert_eq!(banco.dps(vencida).await.unwrap().situacao, SituacaoDps::Incerta);
+    assert_eq!(banco.dps(da_filial).await.unwrap().situacao, SituacaoDps::Rejeitada);
+}
+
+#[tokio::test]
+async fn aviso_por_empresa_com_certificado_vencido() {
+    let c = cenario(vec![]).await;
+    dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+
+    let pendentes = c.emissor.preparar_pendentes().await.unwrap();
+    assert!(pendentes.verificar.is_empty());
+    assert_eq!(pendentes.puladas.len(), 1);
+    let pulada = &pendentes.puladas[0];
+    assert_eq!(pulada.empresa, "EMPRESA TESTE LTDA");
+    assert_eq!(pulada.quantidade, 2);
+    let texto = pulada.to_string();
+    assert!(
+        texto.contains("EMPRESA TESTE LTDA") && texto.contains("2 envios") && texto.contains("10/11/2026"),
+        "{texto}"
+    );
+    assert!(c.sefin.recebidos().is_empty());
+}
+
+#[tokio::test]
+async fn verificar_com_certificado_vencido_nao_conecta() {
+    let c = cenario(vec![]).await;
+    let dps_id = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+
+    let erro = c.emissor.reconciliar(dps_id).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("10/11/2026") && m.contains("encerr")),
+        "{erro:?}"
+    );
+    assert!(c.sefin.ambientes.lock().unwrap().is_empty(), "nenhuma conexão aberta");
+    assert_eq!(
+        c.emissor.banco().dps(dps_id).await.unwrap().situacao,
+        SituacaoDps::Incerta
+    );
+}
+
 #[tokio::test]
 async fn timeout_reconcilia_sem_reenviar() {
     let c = cenario(vec![

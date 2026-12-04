@@ -1,17 +1,52 @@
 //! DPS sem desfecho (queda, timeout, resposta incerta): consulta à Sefin antes de qualquer reenvio,
 //! e ajuste da numeração pelo que a Sefin já tem.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, FixedOffset, Utc};
 
 use nfse_db::dps::{NfseGravada, RegistroDps, SituacaoDps};
 use nfse_nacional::Sefin;
 
-use crate::{Conector, Emissor, ErroEmissao};
+use crate::{CertificadoForaDaValidade, Conector, Emissor, ErroEmissao};
 
 /// Depois de um envio, a consulta da Sefin pode ainda não enxergar a DPS (ou o envio pode estar em
 /// curso, até o timeout de 90 s do cliente): antes desta janela, um 404 não prova que a nota não
 /// existe, e a DPS continua `incerta` em vez de ser liberada para reenvio.
 pub const JANELA_RECONCILIACAO: chrono::Duration = chrono::Duration::minutes(5);
+
+/// Resultado de [`Emissor::preparar_pendentes`].
+#[derive(Debug, Default)]
+pub struct Pendentes {
+    /// DPS a consultar na Sefin.
+    pub verificar: Vec<i64>,
+    /// Empresas cujas DPS pendentes não são consultadas, por causa do certificado.
+    pub puladas: Vec<EmpresaPulada>,
+}
+
+/// Empresa com envios sem desfecho e certificado fora da validade: a consulta falharia no mTLS.
+#[derive(Debug)]
+pub struct EmpresaPulada {
+    pub empresa_id: i64,
+    pub empresa: String,
+    pub quantidade: usize,
+    pub certificado: CertificadoForaDaValidade,
+}
+
+impl std::fmt::Display for EmpresaPulada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let envios = if self.quantidade == 1 {
+            "1 envio não verificado".to_owned()
+        } else {
+            format!("{} envios não verificados", self.quantidade)
+        };
+        write!(
+            f,
+            "{}: {envios} na Sefin, porque {}. Importe o certificado novo ou encerre sem verificar nas Notas.",
+            self.empresa, self.certificado
+        )
+    }
+}
 
 impl<C: Conector> Emissor<C> {
     /// Consulta a Sefin pelo Id da DPS: grava a NFS-e se existir, ou libera para reenvio se não. Se a
@@ -19,6 +54,12 @@ impl<C: Conector> Emissor<C> {
     pub async fn reconciliar(&self, dps_id: i64) -> Result<Option<NfseGravada>, ErroEmissao> {
         let dps = self.banco.dps(dps_id).await?;
         let empresa = self.banco.empresa(dps.empresa_id).await?;
+        // Com o certificado vencido o mTLS falharia: não tenta e diz o que fazer.
+        if let Some(fora) = self.certificado_fora_da_validade(empresa.id).await? {
+            return Err(ErroEmissao::Regra(format!(
+                "{fora}: importe o certificado novo da empresa ou encerre a DPS sem verificar"
+            )));
+        }
         let (_, sefin) = self.conectar(&empresa, dps.ambiente).await?;
         self.reconciliar_com(&sefin, dps_id).await
     }
@@ -73,25 +114,47 @@ impl<C: Conector> Emissor<C> {
         &self,
     ) -> Result<Vec<(i64, Result<Option<NfseGravada>, ErroEmissao>)>, ErroEmissao> {
         let mut resultados = Vec::new();
-        for dps_id in self.preparar_pendentes().await? {
+        for dps_id in self.preparar_pendentes().await?.verificar {
             resultados.push((dps_id, self.reconciliar(dps_id).await));
         }
         Ok(resultados)
     }
 
     /// A parte local da abertura, sem a Sefin: libera as reservas que não foram enviadas e marca
-    /// como `incerta` o envio interrompido pelo fechamento do programa. Devolve as DPS que ainda
-    /// precisam de [`Emissor::reconciliar`], que o app consulta em segundo plano.
-    pub async fn preparar_pendentes(&self) -> Result<Vec<i64>, ErroEmissao> {
+    /// como `incerta` o envio interrompido pelo fechamento do programa. Separa as DPS que ainda
+    /// precisam de [`Emissor::reconciliar`] (o app as consulta em segundo plano) das empresas com
+    /// certificado fora da validade, que não são consultadas (spec 0008).
+    pub async fn preparar_pendentes(&self) -> Result<Pendentes, ErroEmissao> {
         self.banco.liberar_reservadas().await?;
-        let mut pendentes = Vec::new();
+        let mut pendentes = Pendentes::default();
+        let mut validade = HashMap::new();
         for dps in self.banco.dps_pendentes().await? {
             if dps.situacao == SituacaoDps::Enviando {
                 self.banco
                     .registrar_incerta(dps.id, "o programa foi fechado durante o envio")
                     .await?;
             }
-            pendentes.push(dps.id);
+            let fora = match validade.get(&dps.empresa_id) {
+                Some(fora) => *fora,
+                None => {
+                    let fora = self.certificado_fora_da_validade(dps.empresa_id).await?;
+                    validade.insert(dps.empresa_id, fora);
+                    fora
+                }
+            };
+            let Some(certificado) = fora else {
+                pendentes.verificar.push(dps.id);
+                continue;
+            };
+            match pendentes.puladas.iter_mut().find(|p| p.empresa_id == dps.empresa_id) {
+                Some(pulada) => pulada.quantidade += 1,
+                None => pendentes.puladas.push(EmpresaPulada {
+                    empresa_id: dps.empresa_id,
+                    empresa: self.banco.empresa(dps.empresa_id).await?.nome,
+                    quantidade: 1,
+                    certificado,
+                }),
+            }
         }
         Ok(pendentes)
     }

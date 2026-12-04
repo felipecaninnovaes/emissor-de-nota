@@ -34,7 +34,7 @@ pub use montagem::{
     federais_da_nota, montar_dps, retencoes_dispensaveis, texto_variaveis_desconhecidas, tributacao_da_nota,
     variaveis_desconhecidas,
 };
-pub use reconciliacao::JANELA_RECONCILIACAO;
+pub use reconciliacao::{EmpresaPulada, JANELA_RECONCILIACAO, Pendentes};
 pub use substituicao::{aplicar_substituicao, campos_fixos_alterados};
 
 use std::path::PathBuf;

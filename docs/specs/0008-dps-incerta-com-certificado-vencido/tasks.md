@@ -26,7 +26,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `testes::certificado_vencido_recusa_emissao_sem_reservar_numero` (CA11) e caso com `valido_de` no futuro
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T5** — Abertura pula empresas vencidas e "Verificar" não conecta
+- [x] **T5** — Abertura pula empresas vencidas e "Verificar" não conecta
   - Requisitos: R1, R2, R3
   - Arquivos: `crates/nfse-emissor/src/reconciliacao.rs` (`Pendentes`, `preparar_pendentes`, `reconciliar`), `crates/app/src/comandos/cofre.rs`
   - Teste: `testes::abertura_pula_empresa_com_certificado_vencido` (CA1), `testes::aviso_por_empresa_com_certificado_vencido` (CA2), `testes::verificar_com_certificado_vencido_nao_conecta` (CA3)
