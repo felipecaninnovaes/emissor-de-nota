@@ -237,3 +237,91 @@ fn danfse_continua_com_qr_e_titulo() {
     assert!(!registro.textos.iter().any(|t| t == "PRÉVIA"));
     assert!(!texto(&registro).contains("Prévia gerada em"));
 }
+
+// ---------- locação (spec 0007) ----------
+
+/// Grupo `imovel` da NT 009: 50% de copropriedade, uma unidade por CIB com inscrição e ajuste 01, e
+/// outra por endereço com o ajuste 99.
+const IMOVEL: &str = "<imovel><cMun>3511102</cMun><gLocacao><pCopropriedade>50.00</pCopropriedade>\
+    <vTotOper>3000.00</vTotOper><vDescIncondTot>100.00</vDescIncondTot><dVencOrig>2026-10-10</dVencOrig></gLocacao>\
+    <gUnidImob><inscImobFisc>01.02.003.0004</inscImobFisc><cCIB>ABCD1234</cCIB>\
+    <gAjusteBCLocImoveis><tpAjusteBCLocImoveis>01</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>120.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis></gUnidImob>\
+    <gUnidImob><end><CEP>15800000</CEP><xLgr>RUA EXEMPLO</xLgr><nro>10</nro><xBairro>CENTRO</xBairro></end>\
+    <gAjusteBCLocImoveis><tpAjusteBCLocImoveis>99</tpAjusteBCLocImoveis><xTpAjusteBCLocImoveis>TAXA DE LIXO</xTpAjusteBCLocImoveis>\
+    <vAjusteBCLocImoveis>50.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis></gUnidImob></imovel>";
+
+/// A DPS com o `grupo` no `IBSCBS`, antes de `valores` (ordem do XSD).
+fn com_no_ibscbs(xml: &str, grupo: &str) -> String {
+    xml.replacen(
+        "<valores><trib><gIBSCBS>",
+        &format!("{grupo}<valores><trib><gIBSCBS>"),
+        1,
+    )
+}
+
+#[test]
+fn previa_locacao_mostra_imovel_unidades_e_ajustes() {
+    // CA15 (R10)
+    let dps = com_no_ibscbs(&dps_de_teste(), IMOVEL);
+    let d = dados::ler_previa(&dps, &complemento()).unwrap();
+    let info = &d.informacoes_complementares;
+    for trecho in [
+        "Imóvel: Catanduva / SP",
+        "Copropriedade: 50,00%",
+        "Total Oper.: R$ 3.000,00",
+        "Desc. Incond. Tot.: R$ 100,00",
+        "Venc. Orig.: 10/10/2026",
+        "Unid. 1: CIB ABCD1234, Insc. Imob. 01.02.003.0004, Ajustes: Tributos R$ 120,00",
+        "Unid. 2: RUA EXEMPLO, 10, CENTRO, CEP 15.800-000, Ajustes: TAXA DE LIXO R$ 50,00",
+    ] {
+        assert!(info.contains(trecho), "{trecho}: {info}");
+    }
+    // A inscrição da unidade não se repete no "Insc. Imob." da obra.
+    assert!(!info.contains("Insc. Imob.:"), "{info}");
+    let (_, registro) = previa(&dps);
+    assert!(
+        texto(&registro).contains("Copropriedade: 50,00%"),
+        "{}",
+        texto(&registro)
+    );
+}
+
+#[test]
+fn previa_locacao_mostra_os_bens_moveis() {
+    let bens = "<bensMoveis><cNCMBemMovel>87032100</cNCMBemMovel><xNCMBemMovel>Automóvel de passeio</xNCMBemMovel>\
+        <qtdNCMBemMovel>1</qtdNCMBemMovel></bensMoveis><bensMoveis><cNCMBemMovel>84295199</cNCMBemMovel>\
+        <xNCMBemMovel>Pá carregadeira &amp; acessórios</xNCMBemMovel><qtdNCMBemMovel>12</qtdNCMBemMovel></bensMoveis>";
+    let d = dados::ler_previa(&com_no_ibscbs(&dps_de_teste(), bens), &complemento()).unwrap();
+    assert!(
+        d.informacoes_complementares
+            .contains("Bens Móveis: 87032100 Automóvel de passeio (1); 84295199 Pá carregadeira & acessórios (12)"),
+        "{}",
+        d.informacoes_complementares
+    );
+}
+
+#[test]
+fn danfse_locacao_le_o_ajuste_calculado_pela_sefin() {
+    // R10: o DANFSe da nota autorizada mostra o vCalcAjusteBCLocImoveis nas exclusões do IBS/CBS.
+    let nfse = NFSE
+        .replacen(
+            "<DPS ",
+            "<IBSCBS><valores><vBC>2380.00</vBC><vCalcAjusteBCLocImoveis>620.00</vCalcAjusteBCLocImoveis>\
+             </valores></IBSCBS><DPS ",
+            1,
+        )
+        .replacen(
+            "</valores></infDPS>",
+            &format!(
+                "</valores><IBSCBS><indFinal>0</indFinal><cIndOp>020101</cIndOp><indDest>0</indDest>{IMOVEL}\
+                 <valores><trib><CST>200</CST><cClassTrib>200027</cClassTrib></trib></valores></IBSCBS></infDPS>"
+            ),
+            1,
+        );
+    let d = dados::ler(&nfse).unwrap();
+    assert_eq!(d.ibs_cbs.exclusoes, "R$ 620,00");
+    assert_eq!(d.ibs_cbs.base_calculo, "R$ 2.380,00");
+    assert!(d.informacoes_complementares.contains("Copropriedade: 50,00%"));
+    // Sem locação, as exclusões continuam em traço (o fixture de `danfse_da_nfse_exemplo_nao_muda`).
+    assert_eq!(dados::ler(NFSE).unwrap().ibs_cbs.exclusoes, TRACO);
+}

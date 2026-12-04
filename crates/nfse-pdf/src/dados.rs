@@ -622,6 +622,14 @@ const SITUACAO: &[(&str, &str)] = &[
 const AMB_GER: &[(&str, &str)] = &[("1", "Prefeitura"), ("2", "Sistema Nacional da NFS-e")];
 const TP_AMB: &[(&str, &str)] = &[("1", "Produção"), ("2", "Homologação")];
 const FINALIDADE: &[(&str, &str)] = &[("0", "NFS-e regular")];
+/// `tpAjusteBCLocImoveis` (NT 009); o 99 é descrito pelo `xTpAjusteBCLocImoveis`.
+const AJUSTE_LOCACAO: &[(&str, &str)] = &[
+    ("01", "Tributos"),
+    ("02", "Emolumentos"),
+    ("03", "Condomínio"),
+    ("04", "Redutor social"),
+    ("99", "Outros"),
+];
 const SIMPLES: &[(&str, &str)] = &[
     ("1", "Não Optante"),
     ("2", "Optante - Microempreendedor Individual (MEI)"),
@@ -779,7 +787,7 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         None if tomador.is_some() => Destinatario::ProprioTomador,
         None => Destinatario::NaoIdentificado,
     };
-    let (informacoes_complementares, totais_tributos) = complementares(dps, sefin);
+    let (informacoes_complementares, totais_tributos) = complementares(dps, sefin, &municipios);
 
     let tp_amb = txt(dps, &["tpAmb"]);
     Ok(Danfse {
@@ -960,7 +968,8 @@ fn ibs_cbs(ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
             }
             None => TRACO.to_owned(),
         },
-        exclusoes: TRACO.to_owned(),
+        // Na nota de locação de imóvel, a Sefin calcula o ajuste da base pelas unidades (spec 0007).
+        exclusoes: valor(iv, &["vCalcAjusteBCLocImoveis"]),
         base_calculo: valor(iv, &["vBC"]),
         reducoes: {
             let r = [
@@ -1023,11 +1032,85 @@ fn totais(dps: Node, sefin: &Sefin) -> Totais {
     }
 }
 
+/// Partes das Informações Complementares com a locação da NT 009 (spec 0007): o `imovel`, com
+/// cada unidade e os ajustes da base, ou os `bensMoveis`. O leiaute do DANFSe não tem quadro
+/// próprio para eles.
+fn locacao(ibscbs: Node, municipios: &Municipios) -> Vec<(String, String)> {
+    let mut partes = Vec::new();
+    if let Some(im) = filho(ibscbs, "imovel")
+        && filho(im, "gLocacao").is_some()
+    {
+        let mut add = |rotulo: &str, v: Option<String>| {
+            if let Some(v) = v {
+                partes.push((rotulo.to_owned(), v));
+            }
+        };
+        add("Imóvel:", txt(im, &["cMun"]).map(|c| municipios.nome_uf(c)));
+        let loc = |t: &str| txt(im, &["gLocacao", t]);
+        add("Copropriedade:", loc("pCopropriedade").map(percentual));
+        add("Total Oper.:", loc("vTotOper").map(moeda));
+        add("Desc. Incond. Tot.:", loc("vDescIncondTot").map(moeda));
+        add("Desc. Cond. Tot.:", loc("vDescCondTot").map(moeda));
+        add("Venc. Orig.:", loc("dVencOrig").map(data));
+        let unidades = im.children().filter(|n| n.has_tag_name("gUnidImob"));
+        for (i, u) in unidades.enumerate() {
+            add(&format!("Unid. {}:", i + 1), Some(unidade(u)));
+        }
+    }
+    let bens: Vec<String> = ibscbs
+        .children()
+        .filter(|n| n.has_tag_name("bensMoveis"))
+        .map(|b| {
+            let t = |c: &str| txt(b, &[c]).unwrap_or(TRACO);
+            format!("{} {} ({})", t("cNCMBemMovel"), t("xNCMBemMovel"), t("qtdNCMBemMovel"))
+        })
+        .collect();
+    if !bens.is_empty() {
+        partes.push(("Bens Móveis:".to_owned(), bens.join("; ")));
+    }
+    partes
+}
+
+/// Uma `gUnidImob`: CIB ou endereço, inscrição imobiliária e ajustes da base.
+fn unidade(u: Node) -> String {
+    let mut itens = Vec::new();
+    if let Some(cib) = txt(u, &["cCIB"]) {
+        itens.push(format!("CIB {cib}"));
+    }
+    if let Some(end) = filho(u, "end") {
+        let cep_texto = txt(end, &["CEP"]).map(|c| format!("CEP {}", cep(c)));
+        itens.extend(endereco_texto(end));
+        itens.extend(cep_texto);
+    }
+    if let Some(insc) = txt(u, &["inscImobFisc"]) {
+        itens.push(format!("Insc. Imob. {insc}"));
+    }
+    let ajustes: Vec<String> = u
+        .children()
+        .filter(|n| n.has_tag_name("gAjusteBCLocImoveis"))
+        .map(|a| {
+            let tipo = txt(a, &["xTpAjusteBCLocImoveis"])
+                .map(str::to_owned)
+                .or_else(|| descricao(AJUSTE_LOCACAO, txt(a, &["tpAjusteBCLocImoveis"])))
+                .unwrap_or_else(|| TRACO.to_owned());
+            format!(
+                "{tipo} {}",
+                txt(a, &["vAjusteBCLocImoveis"]).map_or(TRACO.to_owned(), moeda)
+            )
+        })
+        .collect();
+    if !ajustes.is_empty() {
+        itens.push(format!("Ajustes: {}", ajustes.join("; ")));
+    }
+    itens.join(", ")
+}
+
 /// Texto das Informações Complementares e, à parte, os totais aproximados que o encerram.
-fn complementares(dps: Node, sefin: &Sefin) -> (String, String) {
+fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String, String) {
     let serv = filho(dps, "serv");
     let ibscbs_dps = filho(dps, "IBSCBS");
     let info = serv.and_then(|s| filho(s, "infoCompl"));
+    let locacao = ibscbs_dps.map(|i| locacao(i, municipios)).unwrap_or_default();
     let mut partes: Vec<String> = Vec::new();
     let mut add = |rotulo: &str, v: Option<&str>| {
         if let Some(v) = v {
@@ -1043,6 +1126,9 @@ fn complementares(dps: Node, sefin: &Sefin) -> (String, String) {
         serv.and_then(|s| txt(s, &["obra", "inscImobFisc"]))
             .or_else(|| ibscbs_dps.and_then(|i| txt(i, &["imovel", "inscImobFisc"]))),
     );
+    for (rotulo, v) in &locacao {
+        add(rotulo, Some(v));
+    }
     add("Cod. Evt.:", serv.and_then(|s| txt(s, &["atvEvento", "idAtvEvt"])));
     add("Doc. Tec.:", info.and_then(|i| txt(i, &["idDocTec"])));
     add("Núm. Ped.:", info.and_then(|i| txt(i, &["xPed"])));
