@@ -32,7 +32,7 @@ Origem provável da DPS presa: a validade do certificado só é conferida ao imp
 | R3 | "Verificar" (nas notas e nos pendentes) com o certificado vencido não tenta a conexão e devolve uma mensagem com a data de vencimento, orientando a importar o certificado novo ou encerrar sem verificar. | obrigatório |
 | R4 | Uma DPS `incerta`, ou `enviando` fora da janela de reconciliação, pode ser encerrada sem verificar, qualquer que seja o estado do certificado. | obrigatório |
 | R5 | Antes de encerrar, a interface mostra uma confirmação que explica o risco: se a Sefin tiver autorizado a DPS, a nota existe e não estará no sistema; e o número não será reutilizado. Só encerra depois do clique de confirmação. | obrigatório |
-| R6 | A DPS encerrada passa à situação própria "encerrada sem verificar", aparece na lista de notas e no filtro de situações, sai da verificação automática da abertura e da lista de pendentes, e o número dela não volta para uso. | obrigatório |
+| R6 | A DPS encerrada passa à situação própria "encerrada sem verificar", aparece na lista de notas com selo próprio, sai da verificação automática da abertura e da lista de pendentes, e o número dela não volta para uso. | obrigatório |
 | R7 | "Verificar" continua disponível na DPS encerrada. Se a Sefin tiver a nota, ela é gravada como autorizada (como na reconciliação de hoje); se a Sefin não tiver (404 com E2404), a DPS continua encerrada e o número não é liberado. | obrigatório |
 | R8 | O encerramento é registrado na auditoria. | obrigatório |
 | R9 | A emissão com o certificado ativo vencido é recusada em `Emissor::validar`, antes de reservar número, com mensagem que traz a data de vencimento. Vale para Emitir, planilha, lote, pedidos por e-mail e substituição, e as prévias já mostram o erro. | obrigatório |
@@ -74,9 +74,10 @@ Cada critério vira pelo menos um teste.
 - Mensagens sem dados de cliente em log.
 
 ## Questões em aberto
-- [ ] Nome técnico da nova situação (`encerrada`?) e como ela entra no `CHECK` da tabela `dps` (recriar a tabela em `ajustes.rs` ou guardar o encerramento numa coluna): decidir no `/plan`.
+- [x] Nome técnico da nova situação: `encerrada`, no `CHECK` da tabela `dps` por um ajuste em `ajustes.rs` que recria a tabela (decidido no `/plan`).
 
 ## Histórico de mudanças
 | Data | Mudança | Motivo |
 |---|---|---|
 | 2026-12-03 | Criação | DPS incerta presa com certificado vencido, sem forma de parar a verificação |
+| 2026-12-04 | R6: "no filtro de situações" trocado por "com selo próprio"; questão em aberto fechada (`encerrada`) | A lista de notas não tem filtro de situações (só por mês); decidido no `/plan` com o usuário |
