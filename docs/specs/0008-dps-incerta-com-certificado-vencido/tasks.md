@@ -20,7 +20,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `dps::testes` — CA4 (fora de `dps_pendentes`, próxima reserva usa o número seguinte), CA6, CA7, CA10, segunda tentativa recusada; `registrar_autorizacao` sobre encerrada
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T4** — Emissão recusada com certificado vencido
+- [x] **T4** — Emissão recusada com certificado vencido
   - Requisitos: R9
   - Arquivos: `crates/nfse-emissor/src/lib.rs` (`certificado_vencido`, `validar_com`)
   - Teste: `testes::certificado_vencido_recusa_emissao_sem_reservar_numero` (CA11) e caso com `valido_de` no futuro
@@ -52,3 +52,5 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T2: a recriação da tabela `dps` passou para `recriar_dps` (ajustes.rs), usada pelos dois ajustes, para não duplicar o código.
+- T4: o auxiliar ficou `Emissor::certificado_fora_da_validade`, com `CertificadoForaDaValidade` (vencido ou ainda não válido, para a mensagem dizer a data certa), e o teste usa `Banco::definir_validade_certificado` (feature `teste` do nfse-db), porque o emissor não acessa o banco direto.

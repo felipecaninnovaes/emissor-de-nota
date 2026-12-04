@@ -325,6 +325,26 @@ impl<C: Conector> Emissor<C> {
         Ok((std::sync::Arc::new(cert), sefin))
     }
 
+    /// Confere, pelas datas gravadas (sem o cofre nem a rede), se o certificado ativo da empresa está
+    /// fora da validade agora. `None` também quando não há certificado: quem precisa dele diz isso.
+    pub async fn certificado_fora_da_validade(
+        &self,
+        empresa_id: i64,
+    ) -> Result<Option<CertificadoForaDaValidade>, ErroEmissao> {
+        let Some((de, ate)) = self.banco.validade_certificado(empresa_id).await? else {
+            return Ok(None);
+        };
+        let agora = chrono::Utc::now();
+        let data = |d: chrono::DateTime<chrono::Utc>| d.with_timezone(&agora_brasilia().timezone()).date_naive();
+        Ok(if agora > ate {
+            Some(CertificadoForaDaValidade::Vencido(data(ate)))
+        } else if agora < de {
+            Some(CertificadoForaDaValidade::AindaNaoValido(data(de)))
+        } else {
+            None
+        })
+    }
+
     /// Monta a DPS do pedido como ela sairia agora e lista o que impede a emissão, sem reservar
     /// número nem falar com a Sefin. É a mesma conferência de [`Emissor::emitir`], usada também
     /// pelas prévias do app (Emitir, planilha e lote): a prévia não passa e o envio falha. Fica de
@@ -399,6 +419,10 @@ impl<C: Conector> Emissor<C> {
         }
         if self.banco.certificado_resumo(empresa.id).await?.is_none() {
             regras.push("a empresa não tem certificado digital importado".into());
+        } else if let Some(fora) = self.certificado_fora_da_validade(empresa.id).await? {
+            // Antes de reservar número: com o certificado vencido o envio falharia no TLS e a DPS
+            // ficaria incerta (spec 0008).
+            regras.push(format!("{fora}; importe o certificado novo da empresa"));
         }
         dps.versao_aplicativo = self.versao_aplicativo.clone();
         dps.leiaute = self.banco.leiaute_dps(empresa.ambiente).await?;
@@ -794,6 +818,27 @@ impl<C: Conector> Emissor<C> {
                 Ok(pessoa)
             }
             None => Ok(self.banco.salvar_tomador(empresa_id, novo, "email").await?),
+        }
+    }
+}
+
+/// Certificado ativo fora da validade, com a data no horário de Brasília. Valer só no futuro conta como
+/// vencido, como em [`nfse_cert::CertificadoInfo::vencido_em`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertificadoForaDaValidade {
+    Vencido(NaiveDate),
+    AindaNaoValido(NaiveDate),
+}
+
+impl std::fmt::Display for CertificadoForaDaValidade {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Vencido(d) => write!(f, "o certificado digital da empresa venceu em {}", d.format("%d/%m/%Y")),
+            Self::AindaNaoValido(d) => write!(
+                f,
+                "o certificado digital da empresa só vale a partir de {}",
+                d.format("%d/%m/%Y")
+            ),
         }
     }
 }

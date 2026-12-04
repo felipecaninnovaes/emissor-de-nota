@@ -904,6 +904,53 @@ async fn dps_invalida_nao_gasta_numero_nem_chama_a_sefin() {
     assert_eq!(c.emissor.banco().dps(nfse.dps_id).await.unwrap().numero, 1);
 }
 
+/// Troca a validade gravada do certificado ativo da empresa do cenário.
+async fn validade_do_certificado(c: &Cenario, valido_de: &str, valido_ate: &str) {
+    c.emissor
+        .banco()
+        .definir_validade_certificado(c.pedido.empresa_id, valido_de, valido_ate)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn certificado_vencido_recusa_emissao_sem_reservar_numero() {
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+
+    let validacao = c.emissor.validar(&c.pedido).await.unwrap();
+    assert!(
+        validacao.erros().iter().any(|e| e.contains("venceu em 10/11/2026")),
+        "{:?}",
+        validacao.erros()
+    );
+    let erro = c.emissor.emitir(&c.pedido).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("10/11/2026")),
+        "{erro:?}"
+    );
+    assert!(c.sefin.recebidos().is_empty());
+
+    // Com o certificado renovado, a emissão usa o número 1: nada foi reservado antes.
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2099-11-10T23:59:59Z").await;
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(c.emissor.banco().dps(nfse.dps_id).await.unwrap().numero, 1);
+}
+
+#[tokio::test]
+async fn certificado_ainda_nao_valido_recusa_emissao() {
+    let c = cenario(vec![]).await;
+    validade_do_certificado(&c, "2099-01-01T12:00:00Z", "2100-01-01T00:00:00Z").await;
+    let erro = c.emissor.emitir(&c.pedido).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("a partir de 01/01/2099")),
+        "{erro:?}"
+    );
+    assert!(c.sefin.recebidos().is_empty());
+}
+
 #[tokio::test]
 async fn timeout_reconcilia_sem_reenviar() {
     let c = cenario(vec![

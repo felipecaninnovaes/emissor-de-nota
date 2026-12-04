@@ -499,6 +499,24 @@ impl Banco {
         linha.map(|r| Ok((data(r.get(0))?, data(r.get(1))?))).transpose()
     }
 
+    /// Troca a validade gravada do certificado ativo, para os testes simularem um certificado vencido
+    /// (a conferência lê estas datas, não o `.pfx`).
+    #[cfg(any(test, feature = "teste"))]
+    pub async fn definir_validade_certificado(
+        &self,
+        empresa_id: i64,
+        valido_de: &str,
+        valido_ate: &str,
+    ) -> Resultado<()> {
+        sqlx::query("UPDATE certificado SET valido_de = ?, valido_ate = ? WHERE empresa_id = ? AND ativo = 1")
+            .bind(valido_de)
+            .bind(valido_ate)
+            .bind(empresa_id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
+    }
+
     /// Certificados ativos que vencem em até `dias` (inclui os já vencidos), do mais urgente ao menos.
     pub async fn certificados_vencendo(&self, dias: i64) -> Resultado<Vec<VencimentoCertificado>> {
         let limite = crate::data_gravada(Utc::now() + chrono::Duration::days(dias));
