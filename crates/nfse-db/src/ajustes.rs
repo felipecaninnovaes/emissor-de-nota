@@ -11,7 +11,17 @@ pub(crate) async fn aplicar(pool: &SqlitePool) -> Resultado<()> {
     dps_unica_por_ambiente(pool).await?;
     dps_enviado_em(pool).await?;
     dps_resposta_sefin(pool).await?;
-    dps_chave_recebida(pool).await
+    dps_chave_recebida(pool).await?;
+    dps_situacao_encerrada(pool).await
+}
+
+/// Situação `encerrada` no CHECK de `dps` (ADR 0020). Recria a tabela por último, com as colunas
+/// acrescentadas pelos ajustes anteriores.
+async fn dps_situacao_encerrada(pool: &SqlitePool) -> Resultado<()> {
+    if esquema_dps(pool).await?.contains("'encerrada'") {
+        return Ok(());
+    }
+    recriar_dps(pool, include_str!("../ajustes/dps_situacao_encerrada.sql")).await
 }
 
 /// Coluna `dps.chave_recebida` (chave da NFS-e autorizada que não chegou a ser gravada). Fica aqui, e
@@ -64,20 +74,30 @@ async fn dps_enviado_em(pool: &SqlitePool) -> Resultado<()> {
 
 /// `dps.id_dps` deixa de ser único no banco todo e passa a ser único por ambiente.
 async fn dps_unica_por_ambiente(pool: &SqlitePool) -> Resultado<()> {
-    let sql: String = sqlx::query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dps'")
-        .fetch_one(pool)
-        .await?
-        .get(0);
-    if sql.contains("UNIQUE (ambiente, id_dps)") {
+    if esquema_dps(pool).await?.contains("UNIQUE (ambiente, id_dps)") {
         return Ok(());
     }
+    recriar_dps(pool, include_str!("../ajustes/dps_unica_por_ambiente.sql")).await
+}
+
+/// O `CREATE TABLE` de `dps` como está no banco.
+async fn esquema_dps(pool: &SqlitePool) -> Resultado<String> {
+    Ok(
+        sqlx::query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dps'")
+            .fetch_one(pool)
+            .await?
+            .get(0),
+    )
+}
+
+/// Roda o `sql` que recria a tabela `dps` com as chaves estrangeiras desligadas, numa transação, e só
+/// confirma se nenhuma referência ficou quebrada.
+async fn recriar_dps(pool: &SqlitePool, sql: &'static str) -> Resultado<()> {
     let mut conexao = pool.acquire().await?;
     sqlx::query("PRAGMA foreign_keys = OFF").execute(&mut *conexao).await?;
     let resultado = async {
         let mut tx = sqlx::Connection::begin(&mut *conexao).await?;
-        sqlx::raw_sql(include_str!("../ajustes/dps_unica_por_ambiente.sql"))
-            .execute(&mut *tx)
-            .await?;
+        sqlx::raw_sql(sql).execute(&mut *tx).await?;
         let problemas = sqlx::query("PRAGMA foreign_key_check").fetch_all(&mut *tx).await?;
         if !problemas.is_empty() {
             // Sai sem commit: a transação é desfeita e o esquema antigo continua.
@@ -183,6 +203,112 @@ mod testes {
                 .is_err()
         );
     }
+    #[tokio::test]
+    async fn situacao_encerrada_entra_sem_perder_colunas_nem_notas() {
+        let opcoes = SqliteConnectOptions::from_str("sqlite::memory:")
+            .unwrap()
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opcoes)
+            .await
+            .unwrap();
+        // Banco como estava antes da situação `encerrada`: migração inicial e os ajustes anteriores.
+        sqlx::raw_sql(include_str!("../migrations/0001_inicial.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        dps_unica_por_ambiente(&pool).await.unwrap();
+        dps_enviado_em(&pool).await.unwrap();
+        dps_resposta_sefin(&pool).await.unwrap();
+        dps_chave_recebida(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO pessoa (id, tipo, documento, nome, atualizado_em) VALUES (1, 'cnpj', '11222333000181', 'X', 'a');
+             INSERT INTO empresa (id, pessoa_id, municipio_emissor, regime_json, ambiente, serie, criado_em)
+                 VALUES (1, 1, '3511102', '{}', 'producao', '1', 'a');
+             INSERT INTO dps (id, empresa_id, ambiente, serie, numero, id_dps, situacao, versao_leiaute, criado_em,
+                              atualizado_em, enviado_em, resposta_sefin, chave_recebida)
+                 VALUES (7, 1, 'producao', '1', 1, 'DPS-1', 'incerta', '1.01', 'a', 'a', 'env', 'resp', 'CHAVE-7'),
+                        (8, 1, 'producao', '1', 2, 'DPS-2', 'autorizada', '1.01', 'a', 'a', NULL, NULL, NULL);
+             INSERT INTO nfse (id, dps_id, chave, xml, xml_sha256, valor_servico, competencia, autorizada_em)
+                 VALUES (3, 8, 'CHAVE', '<NFSe/>', 'h', 100, '2026-10-16', 'a');
+             INSERT INTO evento (nfse_id, tipo, xml, criado_em) VALUES (3, 'cancelamento', '<e/>', 'a');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let encerrar = || sqlx::query("UPDATE dps SET situacao = 'encerrada' WHERE id = 7");
+        assert!(encerrar().execute(&pool).await.is_err(), "o CHECK antigo recusa");
+
+        aplicar(&pool).await.unwrap();
+        aplicar(&pool).await.unwrap(); // idempotente
+
+        let linha = sqlx::query("SELECT enviado_em, resposta_sefin, chave_recebida FROM dps WHERE id = 7")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let colunas: (String, String, String) = (linha.get(0), linha.get(1), linha.get(2));
+        assert_eq!(colunas, ("env".into(), "resp".into(), "CHAVE-7".into()));
+        let dps_da_nota: i64 = sqlx::query("SELECT d.id FROM nfse n JOIN dps d ON d.id = n.dps_id")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(dps_da_nota, 8);
+        for indice in ["dps_situacao", "dps_empresa_id"] {
+            assert!(
+                sqlx::query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?")
+                    .bind(indice)
+                    .fetch_optional(&pool)
+                    .await
+                    .unwrap()
+                    .is_some(),
+                "índice {indice}"
+            );
+        }
+        let fk: i64 = sqlx::query("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(fk, 1, "chaves estrangeiras religadas");
+
+        encerrar().execute(&pool).await.unwrap();
+        assert!(
+            sqlx::query("UPDATE dps SET situacao = 'outra' WHERE id = 7")
+                .execute(&pool)
+                .await
+                .is_err(),
+            "o CHECK continua recusando situação desconhecida"
+        );
+        // A unicidade por ambiente continua valendo.
+        assert!(
+            sqlx::query(
+                "INSERT INTO dps (empresa_id, ambiente, serie, numero, id_dps, situacao, versao_leiaute, criado_em, atualizado_em)
+                 VALUES (1, 'producao', '1', 9, 'DPS-1', 'reservada', '1.01', 'a', 'a')",
+            )
+            .execute(&pool)
+            .await
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn banco_novo_aceita_dps_encerrada() {
+        let banco = crate::Banco::em_memoria().await.unwrap();
+        let sql: String = sqlx::query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'dps'")
+            .fetch_one(banco.pool())
+            .await
+            .unwrap()
+            .get(0);
+        assert!(sql.contains("'encerrada'"));
+        assert_eq!(
+            "encerrada".parse::<crate::dps::SituacaoDps>().unwrap(),
+            crate::dps::SituacaoDps::Encerrada
+        );
+        assert_eq!(crate::dps::SituacaoDps::Encerrada.como_texto(), "encerrada");
+    }
+
     #[tokio::test]
     async fn banco_novo_tem_enviado_em_e_indice_por_empresa() {
         let banco = crate::Banco::em_memoria().await.unwrap();

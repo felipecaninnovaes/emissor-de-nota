@@ -8,7 +8,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: — (documento)
   - Verificar: `just check`
 
-- [ ] **T2** — Situação `encerrada` e ajuste que recria a tabela `dps`
+- [x] **T2** — Situação `encerrada` e ajuste que recria a tabela `dps`
   - Requisitos: R6
   - Arquivos: `crates/nfse-db/src/dps.rs` (`SituacaoDps`), `crates/nfse-db/src/ajustes.rs`, `crates/nfse-db/ajustes/dps_situacao_encerrada.sql`
   - Teste: `ajustes::testes` — banco no formato antigo com DPS `incerta` e eventos recebe o ajuste sem perder linhas; ajuste rodado duas vezes sem efeito; banco novo aceita `'encerrada'`

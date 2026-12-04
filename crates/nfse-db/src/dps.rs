@@ -30,6 +30,8 @@ pub enum SituacaoDps {
     Incerta,
     Cancelada,
     Substituida,
+    /// Encerrada pelo usuário sem prova da Sefin (ADR 0020): sai da verificação, mas o número não volta.
+    Encerrada,
 }
 
 impl SituacaoDps {
@@ -42,6 +44,7 @@ impl SituacaoDps {
             SituacaoDps::Incerta => "incerta",
             SituacaoDps::Cancelada => "cancelada",
             SituacaoDps::Substituida => "substituida",
+            SituacaoDps::Encerrada => "encerrada",
         }
     }
 }
@@ -58,6 +61,7 @@ impl std::str::FromStr for SituacaoDps {
             "incerta" => SituacaoDps::Incerta,
             "cancelada" => SituacaoDps::Cancelada,
             "substituida" => SituacaoDps::Substituida,
+            "encerrada" => SituacaoDps::Encerrada,
             outro => return Err(ErroBanco::DadoInvalido(format!("situação da DPS {outro:?}"))),
         })
     }
