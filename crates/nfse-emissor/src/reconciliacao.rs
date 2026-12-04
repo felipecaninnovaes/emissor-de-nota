@@ -66,7 +66,11 @@ impl<C: Conector> Emissor<C> {
 
     pub(crate) async fn reconciliar_com(&self, sefin: &C::S, dps_id: i64) -> Result<Option<NfseGravada>, ErroEmissao> {
         let dps = self.banco.dps(dps_id).await?;
-        if !matches!(dps.situacao, SituacaoDps::Enviando | SituacaoDps::Incerta) {
+        // A encerrada (ADR 0020) ainda pode ser verificada: se a Sefin tiver a nota, é gravada.
+        if !matches!(
+            dps.situacao,
+            SituacaoDps::Enviando | SituacaoDps::Incerta | SituacaoDps::Encerrada
+        ) {
             return Err(ErroEmissao::Regra(format!(
                 "DPS em situação \"{}\" não precisa de reconciliação",
                 dps.situacao.como_texto()
@@ -88,6 +92,12 @@ impl<C: Conector> Emissor<C> {
                 Ok(Some(self.gravar(dps_id, &nfse.chave_acesso, &nfse.xml).await?.0))
             }
             None => {
+                // Encerrar não libera: sem a nota na Sefin, a DPS fica como o usuário a deixou.
+                if dps.situacao == SituacaoDps::Encerrada {
+                    return Err(ErroEmissao::Regra(
+                        "a Sefin não tem nota para esta DPS; ela continua encerrada sem verificar".into(),
+                    ));
+                }
                 if let Some(quando) = self.liberacao_em(&dps) {
                     return Err(ErroEmissao::Regra(format!(
                         "a Sefin ainda não mostra esta DPS, mas ela foi enviada há pouco; verifique de novo a partir das {}",
@@ -100,6 +110,20 @@ impl<C: Conector> Emissor<C> {
                 Ok(None)
             }
         }
+    }
+
+    /// Encerra a DPS sem prova da Sefin (ADR 0020), a pedido do usuário: sai das pendentes, sem liberar
+    /// o número nem o reenvio. Recusa o `enviando` recente (o envio está em curso e a resposta dele
+    /// decide), a DPS com chave recebida e qualquer outra situação. Não fala com a Sefin.
+    pub async fn encerrar_sem_verificar(&self, dps_id: i64) -> Result<(), ErroEmissao> {
+        let dps = self.banco.dps(dps_id).await?;
+        if dps.situacao == SituacaoDps::Enviando && self.liberacao_em(&dps).is_some() {
+            return Err(ErroEmissao::Regra(
+                "a DPS ainda está sendo enviada à Sefin; aguarde a resposta".into(),
+            ));
+        }
+        self.banco.encerrar_sem_verificar(dps_id).await?;
+        Ok(())
     }
 
     /// Quando a DPS sai da [`JANELA_RECONCILIACAO`], se ainda estiver dentro dela.

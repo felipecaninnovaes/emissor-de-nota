@@ -1056,6 +1056,82 @@ async fn verificar_com_certificado_vencido_nao_conecta() {
 }
 
 #[tokio::test]
+async fn envio_em_curso_nao_pode_ser_encerrado() {
+    let c = cenario(vec![]).await;
+    let banco = c.emissor.banco();
+    let reserva = banco.reservar_dps(c.pedido.empresa_id).await.unwrap();
+    let mut modelo: Dps = serde_json::from_str(include_str!("../../../exemplos/dps-exemplo.json")).unwrap();
+    modelo.numero = reserva.numero;
+    banco.registrar_envio(reserva.id, &modelo, "<DPS/>").await.unwrap();
+
+    let erro = c.emissor.encerrar_sem_verificar(reserva.id).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("sendo enviada")),
+        "{erro:?}"
+    );
+    assert_eq!(banco.dps(reserva.id).await.unwrap().situacao, SituacaoDps::Enviando);
+    assert!(c.sefin.recebidos().is_empty());
+}
+
+#[tokio::test]
+async fn incerta_e_enviando_antiga_podem_ser_encerradas() {
+    let mut c = cenario(vec![]).await;
+    let incerta = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    c.emissor.encerrar_sem_verificar(incerta).await.unwrap();
+    let banco = c.emissor.banco();
+    assert_eq!(banco.dps(incerta).await.unwrap().situacao, SituacaoDps::Encerrada);
+
+    // `enviando` fora da janela (o programa fechou no envio e não foi reaberto desde então).
+    c.emissor.janela_reconciliacao = chrono::Duration::zero();
+    let banco = c.emissor.banco();
+    let reserva = banco.reservar_dps(c.pedido.empresa_id).await.unwrap();
+    let mut modelo: Dps = serde_json::from_str(include_str!("../../../exemplos/dps-exemplo.json")).unwrap();
+    modelo.numero = reserva.numero;
+    banco.registrar_envio(reserva.id, &modelo, "<DPS/>").await.unwrap();
+    c.emissor.encerrar_sem_verificar(reserva.id).await.unwrap();
+    assert_eq!(banco.dps(reserva.id).await.unwrap().situacao, SituacaoDps::Encerrada);
+    assert!(c.sefin.recebidos().is_empty());
+}
+
+#[tokio::test]
+async fn encerrada_achada_na_sefin_fica_autorizada() {
+    let c = cenario(vec![
+        Resposta::ConsultarDps(Ok(Some(CHAVE.into()))),
+        Resposta::ConsultarNfse(Ok(nfse_autorizada())),
+    ])
+    .await;
+    let dps_id = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    c.emissor.encerrar_sem_verificar(dps_id).await.unwrap();
+
+    let nfse = c.emissor.reconciliar(dps_id).await.unwrap();
+    assert!(nfse.is_some());
+    assert_eq!(
+        c.emissor.banco().dps(dps_id).await.unwrap().situacao,
+        SituacaoDps::Autorizada
+    );
+}
+
+#[tokio::test]
+async fn encerrada_sem_nota_na_sefin_continua_encerrada() {
+    let mut c = cenario(vec![Resposta::ConsultarDps(Ok(None))]).await;
+    c.emissor.janela_reconciliacao = chrono::Duration::zero();
+    let dps_id = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    c.emissor.encerrar_sem_verificar(dps_id).await.unwrap();
+
+    let erro = c.emissor.reconciliar(dps_id).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("continua encerrada")),
+        "{erro:?}"
+    );
+    assert_eq!(
+        c.emissor.banco().dps(dps_id).await.unwrap().situacao,
+        SituacaoDps::Encerrada,
+        "não é liberada para reenvio"
+    );
+    assert!(c.sefin.roteiro_vazio());
+}
+
+#[tokio::test]
 async fn timeout_reconcilia_sem_reenviar() {
     let c = cenario(vec![
         Resposta::Emitir(Err(ErroSefin::Incerto("timeout".into()))),

@@ -32,7 +32,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `testes::abertura_pula_empresa_com_certificado_vencido` (CA1), `testes::aviso_por_empresa_com_certificado_vencido` (CA2), `testes::verificar_com_certificado_vencido_nao_conecta` (CA3)
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T6** — Encerrar no emissor e verificar a encerrada
+- [x] **T6** — Encerrar no emissor e verificar a encerrada
   - Requisitos: R4, R7
   - Arquivos: `crates/nfse-emissor/src/reconciliacao.rs` (`encerrar_sem_verificar`, `reconciliar_com`)
   - Teste: `testes::envio_em_curso_nao_pode_ser_encerrado` (CA5), `testes::encerrada_achada_na_sefin_fica_autorizada` (CA8), `testes::encerrada_sem_nota_na_sefin_continua_encerrada` (CA9)
