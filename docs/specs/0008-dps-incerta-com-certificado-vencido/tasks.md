@@ -44,7 +44,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA12, conferência manual no app pelo usuário, com cópia do banco
   - Verificar: `just check` e `just run`
 
-- [ ] **T8** — Documentação
+- [x] **T8** — Documentação
   - Requisitos: R1–R9 (documento dono)
   - Arquivos: `docs/fiscal.md`, `docs/specs/0008-dps-incerta-com-certificado-vencido/spec.md` (status `implementada`)
   - Teste: —

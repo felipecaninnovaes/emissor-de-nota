@@ -1,6 +1,6 @@
 # 0008 — DPS incerta presa com certificado vencido
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe
 - **Data:** 2026-12-03
 - **ADRs relacionados:** novo ADR (exceção à regra "nenhum caminho libera DPS sem prova da Sefin": encerrar sem verificar)
@@ -81,3 +81,4 @@ Cada critério vira pelo menos um teste.
 |---|---|---|
 | 2026-12-03 | Criação | DPS incerta presa com certificado vencido, sem forma de parar a verificação |
 | 2026-12-04 | R6: "no filtro de situações" trocado por "com selo próprio"; questão em aberto fechada (`encerrada`) | A lista de notas não tem filtro de situações (só por mês); decidido no `/plan` com o usuário |
+| 2026-12-04 | Status `implementada` | T1–T8 concluídas; decisão no ADR 0020 |
