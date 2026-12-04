@@ -487,6 +487,41 @@ impl Banco {
         Ok(())
     }
 
+    /// O usuário encerra a DPS sem prova da Sefin (ADR 0020): ela sai das pendentes, mas não é liberada
+    /// (o número, o mês da recorrência e a linha da planilha continuam ocupados) e ainda pode ser
+    /// verificada. Audita na mesma transação. A janela de reconciliação do `enviando` é conferida no
+    /// emissor. Recusa a DPS com chave recebida: essa nota existe e deve ser buscada pela chave.
+    pub async fn encerrar_sem_verificar(&self, dps_id: i64) -> Resultado<()> {
+        let mut tx = self.transacao().await?;
+        let Some(linha) = sqlx::query(
+            "UPDATE dps SET situacao = 'encerrada', atualizado_em = ?
+             WHERE id = ? AND situacao IN ('enviando', 'incerta') AND chave_recebida IS NULL
+             RETURNING empresa_id, id_dps",
+        )
+        .bind(agora())
+        .bind(dps_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            drop(tx);
+            let dps = self.dps(dps_id).await?;
+            return Err(ErroBanco::Regra(match dps.chave_recebida {
+                Some(chave) => {
+                    format!("a Sefin já autorizou a NFS-e {chave} para esta DPS; use \"Verificar\" para buscá-la")
+                }
+                None => format!(
+                    "DPS em situação \"{}\" não pode ser encerrada",
+                    dps.situacao.como_texto()
+                ),
+            }));
+        };
+        let empresa_id: i64 = linha.get(0);
+        let id_dps: String = linha.get(1);
+        auditar_em(&mut tx, "dps_encerrada_sem_verificar", empresa_id, &id_dps).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Grava a NFS-e, marca a DPS como autorizada e audita, na mesma transação: depois do commit
     /// nada mais pode falhar (a nota já existe na Sefin). Se a DPS substitui outra nota (`subst`),
     /// a original passa a `substituida` na mesma transação: a Sefin a cancela ao autorizar esta.
@@ -495,7 +530,7 @@ impl Banco {
         let agora = agora();
         let linha = sqlx::query(
             "UPDATE dps SET situacao = 'autorizada', ultimo_erro = NULL, atualizado_em = ?
-             WHERE id = ? AND situacao IN ('enviando', 'incerta') RETURNING empresa_id, modelo_json",
+             WHERE id = ? AND situacao IN ('enviando', 'incerta', 'encerrada') RETURNING empresa_id, modelo_json",
         )
         .bind(&agora)
         .bind(dps_id)
@@ -1014,6 +1049,113 @@ pub(crate) mod testes {
         assert_eq!(dps.chave_recebida.as_deref(), Some(chave));
         assert!(banco.liberar_para_reenvio(r.id).await.is_err());
         banco.registrar_autorizacao(r.id, &nfse_recebida()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn encerrada_sai_das_pendentes_e_nao_devolve_o_numero() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        banco.registrar_envio(r.id, &modelo_para(&r), "<DPS/>").await.unwrap();
+        banco.registrar_incerta(r.id, "timeout").await.unwrap();
+
+        banco.encerrar_sem_verificar(r.id).await.unwrap();
+
+        assert_eq!(banco.dps(r.id).await.unwrap().situacao, SituacaoDps::Encerrada);
+        assert!(banco.dps_pendentes().await.unwrap().is_empty());
+        assert_eq!(banco.reservar_dps(empresa.id).await.unwrap().numero, r.numero + 1);
+        let encerramentos = |registros: Vec<(String, String, Option<i64>, Option<String>)>| {
+            registros
+                .into_iter()
+                .filter(|(_, acao, ..)| acao == "dps_encerrada_sem_verificar")
+                .map(|(_, _, empresa_id, detalhe)| (empresa_id, detalhe))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            encerramentos(banco.auditoria(10).await.unwrap()),
+            vec![(Some(empresa.id), Some(r.id_dps.clone()))]
+        );
+        // Segunda tentativa: recusada, sem novo registro.
+        assert!(matches!(
+            banco.encerrar_sem_verificar(r.id).await.unwrap_err(),
+            ErroBanco::Regra(m) if m.contains("encerrada")
+        ));
+        assert_eq!(encerramentos(banco.auditoria(10).await.unwrap()).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn enviando_pode_ser_encerrada_no_banco() {
+        // A janela de reconciliação é conferida no emissor; o banco aceita `enviando`.
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        banco.registrar_envio(r.id, &modelo_para(&r), "<DPS/>").await.unwrap();
+        banco.encerrar_sem_verificar(r.id).await.unwrap();
+        assert_eq!(banco.dps(r.id).await.unwrap().situacao, SituacaoDps::Encerrada);
+    }
+
+    #[tokio::test]
+    async fn so_dps_sem_resposta_pode_ser_encerrada() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let autorizada = banco.reservar_dps(empresa.id).await.unwrap();
+        banco
+            .registrar_envio(autorizada.id, &modelo_para(&autorizada), "<DPS/>")
+            .await
+            .unwrap();
+        banco
+            .registrar_autorizacao(autorizada.id, &nfse_recebida())
+            .await
+            .unwrap();
+        let rejeitada = banco.reservar_dps(empresa.id).await.unwrap();
+        banco
+            .registrar_envio(rejeitada.id, &modelo_para(&rejeitada), "<DPS/>")
+            .await
+            .unwrap();
+        banco.registrar_rejeicao(rejeitada.id, "E0120").await.unwrap();
+
+        for (dps, situacao) in [
+            (&autorizada, SituacaoDps::Autorizada),
+            (&rejeitada, SituacaoDps::Rejeitada),
+        ] {
+            let erro = banco.encerrar_sem_verificar(dps.id).await.unwrap_err();
+            assert!(matches!(erro, ErroBanco::Regra(m) if m.contains(situacao.como_texto())));
+            assert_eq!(banco.dps(dps.id).await.unwrap().situacao, situacao);
+        }
+        assert!(
+            !banco
+                .auditoria(10)
+                .await
+                .unwrap()
+                .iter()
+                .any(|(_, acao, ..)| acao == "dps_encerrada_sem_verificar")
+        );
+    }
+
+    #[tokio::test]
+    async fn chave_recebida_impede_encerrar() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        banco.registrar_envio(r.id, &modelo_para(&r), "<DPS/>").await.unwrap();
+        let chave = "35111022211222333000181000000000000126101234567890";
+        banco
+            .registrar_autorizada_nao_gravada(r.id, chave, "XML ilegível")
+            .await
+            .unwrap();
+        let erro = banco.encerrar_sem_verificar(r.id).await.unwrap_err();
+        assert!(matches!(erro, ErroBanco::Regra(m) if m.contains(chave)));
+        assert_eq!(banco.dps(r.id).await.unwrap().situacao, SituacaoDps::Incerta);
+    }
+
+    #[tokio::test]
+    async fn encerrada_pode_virar_autorizada_mas_nao_liberada() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        banco.registrar_envio(r.id, &modelo_para(&r), "<DPS/>").await.unwrap();
+        banco.registrar_incerta(r.id, "timeout").await.unwrap();
+        banco.encerrar_sem_verificar(r.id).await.unwrap();
+
+        assert!(banco.liberar_para_reenvio(r.id).await.is_err());
+        assert_eq!(banco.dps(r.id).await.unwrap().situacao, SituacaoDps::Encerrada);
+        banco.registrar_autorizacao(r.id, &nfse_recebida()).await.unwrap();
+        assert_eq!(banco.dps(r.id).await.unwrap().situacao, SituacaoDps::Autorizada);
     }
 
     #[tokio::test]

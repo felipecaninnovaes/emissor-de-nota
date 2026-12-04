@@ -14,7 +14,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `ajustes::testes` — banco no formato antigo com DPS `incerta` e eventos recebe o ajuste sem perder linhas; ajuste rodado duas vezes sem efeito; banco novo aceita `'encerrada'`
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T3** — Encerrar no banco, validade do certificado e autorização da encerrada
+- [x] **T3** — Encerrar no banco, validade do certificado e autorização da encerrada
   - Requisitos: R4, R6, R7, R8
   - Arquivos: `crates/nfse-db/src/dps.rs` (`encerrar_sem_verificar`, `registrar_autorizacao`), `crates/nfse-db/src/empresas.rs` (`validade_certificado`)
   - Teste: `dps::testes` — CA4 (fora de `dps_pendentes`, próxima reserva usa o número seguinte), CA6, CA7, CA10, segunda tentativa recusada; `registrar_autorizacao` sobre encerrada
