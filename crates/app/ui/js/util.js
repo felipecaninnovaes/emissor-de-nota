@@ -187,6 +187,7 @@ export const NOME_SITUACAO = {
   rejeitada: "Rejeitada",
   incerta: "Sem resposta",
   enviando: "Enviando",
+  encerrada: "Encerrada sem verificar",
   cancelada: "Cancelada",
   substituida: "Substituída",
 };

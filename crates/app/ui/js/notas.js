@@ -2,7 +2,7 @@
 
 import { $, NOME_SITUACAO, chamar, copiarTexto, esc, estado, invoke, moeda, somarValores, toast, vazio } from "./util.js";
 import { acoesLinha, detalheLinha, linhaVazia, selecaoEmTabela } from "./tabela.js";
-import { ErroCampo, abrirDialogo, atualizarContador } from "./formularios.js";
+import { ErroCampo, abrirDialogo, atualizarContador, encerrarSemVerificar } from "./formularios.js";
 import { descreverMunicipio } from "./componentes.js";
 import { irPara } from "./navegacao.js";
 import { abrirNota, aplicarServico, escolherTomador, iniciarSubstituicao, limparEmissao, preencherObra } from "./emitir.js";
@@ -70,9 +70,12 @@ async function desenharNotas(corpo) {
       // a ação mais usada em cada situação fica visível; as outras vão para "Mais"
       const acoes = [];
       if (n.situacao === "rejeitada") acoes.push({ acao: "refazer", texto: "Corrigir e emitir" });
-      if (n.situacao === "incerta" || n.situacao === "enviando") acoes.push({ acao: "verificar", texto: "Verificar" });
-      if (["rejeitada", "incerta", "enviando"].includes(n.situacao)) {
+      if (["incerta", "enviando", "encerrada"].includes(n.situacao)) acoes.push({ acao: "verificar", texto: "Verificar" });
+      if (["rejeitada", "incerta", "enviando", "encerrada"].includes(n.situacao)) {
         acoes.push({ acao: "diagnostico", texto: "Diagnóstico", menu: true });
+      }
+      if (n.situacao === "incerta" || n.situacao === "enviando") {
+        acoes.push({ acao: "encerrar", texto: "Encerrar sem verificar", menu: true, perigo: true });
       }
       if (n.nfse_id) {
         acoes.push({ acao: "pdf", texto: "PDF" }, { acao: "pasta", texto: "Pasta" });
@@ -213,6 +216,13 @@ $("#lista-notas").addEventListener("click", async (ev) => {
       } catch (e) {
         toast(String(e), true);
         b.disabled = false;
+      }
+      return;
+    case "encerrar":
+      try {
+        if (await encerrarSemVerificar(n.dps_id)) await carregarNotas();
+      } catch (e) {
+        toast(String(e), true);
       }
   }
 });

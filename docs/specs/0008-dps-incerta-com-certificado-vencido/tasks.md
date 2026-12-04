@@ -38,7 +38,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `testes::envio_em_curso_nao_pode_ser_encerrado` (CA5), `testes::encerrada_achada_na_sefin_fica_autorizada` (CA8), `testes::encerrada_sem_nota_na_sefin_continua_encerrada` (CA9)
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T7** — Interface: encerrar com confirmação, selo e Verificar na encerrada
+- [x] **T7** — Interface: encerrar com confirmação, selo e Verificar na encerrada
   - Requisitos: R3, R4, R5, R6, R7
   - Arquivos: `crates/app/src/comandos/notas.rs`, `crates/app/src/main.rs`, `crates/app/ui/js/notas.js`, `configuracoes.js`, `util.js`, `crates/app/ui/estilo.css`, `CHANGELOG.md`
   - Teste: CA12, conferência manual no app pelo usuário, com cópia do banco

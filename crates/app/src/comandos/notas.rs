@@ -173,6 +173,18 @@ pub async fn reconciliar(estado: State<'_, Estado>, dps_id: i64) -> R<String> {
     )
 }
 
+/// Encerra a DPS sem consultar a Sefin (ADR 0020): a interface confirma o risco antes de chamar.
+#[tauri::command]
+pub async fn encerrar_sem_verificar(estado: State<'_, Estado>, dps_id: i64) -> R<()> {
+    let guarda = emissor!(estado);
+    guarda
+        .as_ref()
+        .expect("verificado")
+        .encerrar_sem_verificar(dps_id)
+        .await
+        .map_err(texto)
+}
+
 #[derive(Serialize)]
 pub struct RefazerDto {
     empresa_id: i64,

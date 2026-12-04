@@ -203,6 +203,7 @@ fn main() {
             comandos::notas::cancelar,
             comandos::notas::conferir_justificativa_cancelamento,
             comandos::notas::reconciliar,
+            comandos::notas::encerrar_sem_verificar,
             comandos::notas::sincronizar_cancelamento,
             comandos::notas::dados_para_refazer,
             comandos::notas::dados_para_copiar,

@@ -1,7 +1,7 @@
 // Configurações: pasta de saída, backup (local e na nuvem), e-mail e DPS pendentes.
 
 import { $, chamar, copiarTexto, esc, estado, invoke, mesPadrao, toast, vazio } from "./util.js";
-import { confirmar, lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
+import { confirmar, encerrarSemVerificar, lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
 import { aparencia } from "./preferencias.js";
 
 export async function carregarConfiguracoes() {
@@ -34,7 +34,8 @@ async function carregarPendentes() {
         .map(
           (p) => `<tr><td>${esc(nomeEmpresa(p.empresa_id))}</td><td><code>${esc(p.id_dps)}</code>
             <div class="ajuda">${esc(p.erro ?? "")}</div></td>
-            <td><button class="botao pequeno" data-dps="${p.dps_id}">Verificar</button></td></tr>`,
+            <td><div class="acoes-linha"><button class="botao pequeno" data-dps="${p.dps_id}">Verificar</button>
+              <button class="botao pequeno perigo" data-dps="${p.dps_id}" data-encerrar>Encerrar sem verificar</button></div></td></tr>`,
         )
         .join("")
     : `<tr><td class="vazio">Nenhum envio pendente.</td></tr>`;
@@ -45,7 +46,14 @@ $("#lista-pendentes").addEventListener("click", async (ev) => {
   if (!b) return;
   b.disabled = true;
   try {
-    toast(await chamar("reconciliar", { dpsId: Number(b.dataset.dps) }));
+    if (b.hasAttribute("data-encerrar")) {
+      if (!(await encerrarSemVerificar(Number(b.dataset.dps)))) {
+        b.disabled = false;
+        return;
+      }
+    } else {
+      toast(await chamar("reconciliar", { dpsId: Number(b.dataset.dps) }));
+    }
     await carregarPendentes();
   } catch (e) {
     toast(String(e), true);

@@ -1,6 +1,6 @@
 // Formulários: formatos, máscaras, validação com erro junto do campo e diálogos.
 
-import { $, $$, estado, moeda, mostrarErro, soDigitos, toast, valorDigitado } from "./util.js";
+import { $, $$, chamar, estado, moeda, mostrarErro, soDigitos, toast, valorDigitado } from "./util.js";
 
 /** Erro de um campo específico: aparece embaixo dele em vez de no aviso geral do diálogo. */
 export class ErroCampo extends Error {
@@ -286,6 +286,21 @@ export function confirmar(texto, { ok = "Confirmar", cancelar = "Cancelar" } = {
     dlg.showModal();
     $("#confirmar-sim").focus();
   });
+}
+
+/**
+ * "Encerrar sem verificar" (ADR 0020), em Notas e em Configurações: explica o risco, encerra só
+ * depois da confirmação e devolve se encerrou. O erro do comando sobe para quem chamou.
+ */
+export async function encerrarSemVerificar(dpsId) {
+  const texto =
+    "Encerrar esta DPS sem consultar a Sefin? Se a Sefin tiver autorizado o envio, a nota existe e não " +
+    "ficará no sistema. O número desta DPS não será usado de novo. Depois de importar o certificado " +
+    "novo, \"Verificar\" ainda busca a nota na Sefin.";
+  if (!(await confirmar(texto, { ok: "Encerrar sem verificar", cancelar: "Voltar" }))) return false;
+  await chamar("encerrar_sem_verificar", { dpsId });
+  toast("DPS encerrada sem verificar.");
+  return true;
 }
 
 export function abrirDialogo(dlg, erroEl, salvar) {
