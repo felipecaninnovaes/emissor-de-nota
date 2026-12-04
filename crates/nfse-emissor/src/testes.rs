@@ -3537,6 +3537,47 @@ async fn imovel_em_servico_sem_ibs_cbs_e_recusado() {
 }
 
 #[tokio::test]
+async fn ajuste_da_nota_nao_muda_o_cadastro() {
+    // CA4 (R3, R5): o ajuste alterado na tela vai só na nota; o cadastro continua com o valor padrão.
+    use nfse_core::locacao::{AjusteBc, TipoAjusteBc};
+    let mut c = cenario_locacao(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let banco = c.emissor.banco();
+    let mut copia = c.pedido.imovel.clone().unwrap();
+    copia.unidades[0].ajustes = vec![AjusteBc {
+        tipo: TipoAjusteBc::Condominio,
+        descricao: None,
+        valor: Valor::parse("500").unwrap(),
+    }];
+    let id = banco
+        .salvar_imovel(&nfse_db::imoveis::Imovel {
+            id: None,
+            empresa_id: c.pedido.empresa_id,
+            descricao: "Sala 12".into(),
+            municipio: copia.municipio.clone(),
+            copropriedade: copia.locacao.copropriedade,
+            inquilino: None,
+            unidades: copia.unidades.clone(),
+        })
+        .await
+        .unwrap();
+    copia.id_cadastro = Some(id);
+    copia.unidades[0].ajustes[0].valor = Valor::parse("520").unwrap();
+    c.pedido.imovel = Some(copia);
+
+    let ResultadoEmissao::Autorizada { .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    let enviado = &c.sefin.recebidos()[0];
+    assert!(
+        enviado.contains("<vAjusteBCLocImoveis>520.00</vAjusteBCLocImoveis>"),
+        "{enviado}"
+    );
+    assert!(!enviado.contains("id_cadastro"), "{enviado}");
+    let cadastro = banco.imovel(id).await.unwrap();
+    assert_eq!(cadastro.unidades[0].ajustes[0].valor.to_string(), "500.00");
+}
+
+#[tokio::test]
 async fn imovel_de_outra_empresa_recusado() {
     // R7 (ADR 0019): a cópia do imóvel no pedido só pode vir do cadastro da própria empresa.
     let mut c = cenario_locacao(vec![]).await;

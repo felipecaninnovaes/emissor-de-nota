@@ -121,6 +121,11 @@ export const FORMATOS = {
   },
   serie: { mascara: soDigitos, valida: (v) => /^\d{1,5}$/.test(soDigitos(v)) || "Série com 1 a 5 dígitos." },
   inteiro: { valida: (v) => /^\d+$/.test(v.trim()) || "Número inteiro, maior que zero." },
+  ncm: exatoDigitos(8, "NCM com 8 dígitos (ex.: 8471.30.12)."),
+  quantidade: {
+    mascara: (t) => t.trim(),
+    valida: (v) => (/^\d{1,3}$/.test(v.trim()) && Number(v) >= 1) || "Quantidade inteira, de 1 a 999.",
+  },
   porta: {
     valida: (v) => {
       const n = Number(v);

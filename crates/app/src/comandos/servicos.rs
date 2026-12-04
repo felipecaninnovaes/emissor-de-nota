@@ -5,6 +5,7 @@ use tauri::State;
 
 use nfse_core::Valor;
 use nfse_core::class_trib::{self, ItemClassTrib};
+use nfse_core::locacao::{TipoLocacao, tipo_de_locacao};
 use nfse_core::tabela_codigos::ItemCodigo;
 use nfse_core::{ind_operacao, lista_servicos, nbs};
 use nfse_db::servicos::{Servico, Tributacao};
@@ -23,11 +24,16 @@ pub struct ServicoDto {
     nbs: Option<String>,
     tributacao: Tributacao,
     valor_sugerido: Option<Valor>,
+    /// Nota de locação (99.03 imóvel, 99.04 bens móveis): a tela Emitir mostra o bloco
+    /// correspondente. Calculado do código; ignorado ao gravar.
+    #[serde(default, skip_deserializing)]
+    locacao: Option<TipoLocacao>,
 }
 
 impl From<Servico> for ServicoDto {
     fn from(s: Servico) -> Self {
         Self {
+            locacao: tipo_de_locacao(&s.codigo_trib_nac),
             id: s.id,
             empresa_id: s.empresa_id,
             nome: s.nome,

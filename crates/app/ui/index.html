@@ -161,6 +161,25 @@
               </div>
               <p class="ajuda">Este código de serviço (construção civil) exige a identificação da obra na nota (regra E0370 da Sefin).</p>
             </fieldset>
+            <fieldset class="c12 bloco" id="bloco-imovel" hidden>
+              <legend>Imóvel alugado</legend>
+              <div class="grade">
+                <div class="c6"><label for="locacao-imovel">Imóvel</label>
+                  <select id="locacao-imovel" required></select>
+                  <p class="ajuda" id="locacao-imovel-ajuda" aria-live="polite"></p></div>
+                <div class="c2"><label for="locacao-desc-incond">Desconto incond. total (R$)</label><input id="locacao-desc-incond" inputmode="decimal" data-formato="valor" class="campo-valor"></div>
+                <div class="c2"><label for="locacao-desc-cond">Desconto cond. total (R$)</label><input id="locacao-desc-cond" inputmode="decimal" data-formato="valor" class="campo-valor"></div>
+                <div class="c2"><label for="locacao-vencimento">Vencimento original</label><input id="locacao-vencimento" type="date"></div>
+              </div>
+              <div id="locacao-unidades"></div>
+              <p class="ajuda">O valor da nota é o total da operação (aluguel do imóvel inteiro); a nota sai com a parte do locador. Os ajustes vêm do cadastro do imóvel e, mudados aqui, valem só para esta nota.</p>
+            </fieldset>
+            <fieldset class="c12 bloco" id="bloco-bens-moveis" hidden>
+              <legend>Bens móveis alugados</legend>
+              <div id="locacao-bens"></div>
+              <div class="acoes-linha"><button type="button" class="botao pequeno" id="locacao-adicionar-bem">Adicionar bem</button></div>
+              <p class="ajuda">De 1 a 1.000 bens, com o NCM de 8 dígitos.</p>
+            </fieldset>
             <div class="c3">
               <label for="local-cep">Local da prestação: CEP</label>
               <input id="local-cep" maxlength="9" data-formato="cep" inputmode="numeric" autocomplete="off">
@@ -751,6 +770,23 @@
     <div data-ajustes></div>
     <div class="acoes-linha"><button type="button" class="botao pequeno" data-adicionar-ajuste>Adicionar ajuste</button><button type="button" class="botao pequeno perigo" data-remover-unidade>Remover unidade</button></div>
   </fieldset>
+</template>
+
+<template id="modelo-unidade-nota">
+  <fieldset class="bloco" data-unidade>
+    <legend data-titulo-unidade></legend>
+    <div data-ajustes></div>
+    <div class="acoes-linha"><button type="button" class="botao pequeno" data-adicionar-ajuste>Adicionar ajuste</button></div>
+  </fieldset>
+</template>
+
+<template id="modelo-bem-movel">
+  <div class="grade" data-bem>
+    <div class="c3"><label data-para="ncm" class="obrigatorio">NCM</label><input data-campo="ncm" required data-formato="ncm" inputmode="numeric" maxlength="10"></div>
+    <div class="c5"><label data-para="descricao" class="obrigatorio">Descrição</label><input data-campo="descricao" required maxlength="150"></div>
+    <div class="c2"><label data-para="quantidade" class="obrigatorio">Quantidade</label><input data-campo="quantidade" required data-formato="quantidade" inputmode="numeric" maxlength="3"></div>
+    <div class="c2 celula-botao"><button type="button" class="botao pequeno" data-remover-bem>Remover</button></div>
+  </div>
 </template>
 
 <template id="modelo-ajuste-imovel">

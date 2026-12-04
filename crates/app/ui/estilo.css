@@ -520,7 +520,8 @@ dialog form > .acoes { flex: none; align-items: center; margin: 0; padding: var(
 fieldset.bloco { padding: var(--espaco-3) var(--espaco-4) var(--espaco-4); min-width: 0; }
 fieldset.bloco > .ajuda { margin-top: var(--espaco-3); }
 /* unidades do imóvel: os blocos se empilham; o botão de remover ajuste alinha com os campos */
-#imovel-unidades { display: flex; flex-direction: column; gap: var(--espaco-4); }
+#imovel-unidades, #locacao-unidades { display: flex; flex-direction: column; gap: var(--espaco-4); }
+#locacao-unidades:not(:empty), #locacao-bens > .grade + .grade { margin-top: var(--espaco-3); }
 [data-ajustes] > .grade, [data-unidade] > .acoes-linha { margin-top: var(--espaco-3); }
 .celula-botao { align-self: end; }
 .blocos { display: grid; gap: var(--espaco-4); grid-template-columns: minmax(0, 1fr); }

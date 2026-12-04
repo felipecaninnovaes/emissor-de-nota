@@ -60,7 +60,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: comandos finos sobre `nfse-db` (já testado na T6); conferência no app com `just run` sobre uma cópia do banco
   - Verificar: `just check`; `just run`
 
-- [ ] **T8** — Tela Emitir com imóvel e bens móveis
+- [x] **T8** — Tela Emitir com imóvel e bens móveis
   - Requisitos: R3, R6, R9, R10 (revisão)
   - Arquivos: `crates/app/src/comandos/emissao.rs` (`PedidoDto`, `PreviaDto`), `comandos/servicos.rs` (campo `locacao`), `ui/index.html`, `ui/js/emitir.js`, `CHANGELOG.md`
   - Teste: `nfse-emissor` `testes::ajuste_da_nota_nao_muda_o_cadastro` (CA4)
@@ -110,3 +110,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - a exclusão de empresa com imóvel, que ficou em `dps::testes::exclusao_de_empresa_depende_do_historico`, onde já estava o teste de exclusão;
   - `nfse-emissor` `testes::imovel_de_outra_empresa_recusado`, que veio da T5: `validar_com` recusa `id_cadastro` de outra empresa ou inexistente.
 - T7: o teste ficou em `comandos::imoveis::testes` (`emissor-nfse`): a empresa vem do argumento do comando, não do corpo, e o nome do inquilino é só de leitura. `desativar_imovel` confere no comando que o imóvel é da empresa, porque `Banco::desativar_imovel` recebe só o id. O inquilino cujo vínculo com a empresa foi desfeito aparece vazio no diálogo. As unidades e os ajustes são montados de `<template>` do `index.html`, com nomes por posição (`u2_a1_valor`), para o erro `campo: motivo` achar o campo. O CSS ganhou três regras para os blocos das unidades. A conferência no app (`just run`) fica com o usuário.
+- T8: o `testes::ajuste_da_nota_nao_muda_o_cadastro` (CA4) passou de primeira, porque o backend da T5 e da T6 já usa a cópia do imóvel; ele fica como guarda. O teste que falhou antes foi o novo `comandos::emissao::testes::pedido_leva_imovel_e_bens_moveis` (`emissor-nfse`): o `PedidoDto` descartava o imóvel e os bens. O `PreviaDto` não mudou: o `locacao` da T5 basta para a revisão, que monta as unidades e os bens a partir do pedido. O JS dos blocos ficou num módulo próprio, `ui/js/locacao.js`, porque o `emitir.js` já passava de 700 linhas. Ele reaproveita de `imoveis.js` os ajustes (`novoAjuste`, `exigirDescricao`, `lerAjustes`) e o seletor de tipo do `<template>`, sem repetir a lista. Também mudaram o `formularios.js` (formatos `ncm` e `quantidade`) e o `estilo.css`. Sem tomador escolhido, o inquilino padrão vira o tomador, por `buscar_tomadores` com o nome dele, pois não há comando que leia um tomador pelo id. A conferência no app (`just run`, em Homologação, até a prévia em PDF) fica com o usuário.

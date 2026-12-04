@@ -24,6 +24,7 @@ import { atualizando } from "./atualizacao.js";
 import { irPara } from "./navegacao.js";
 import { editarEmpresa, editarNumeracao, importarCertificado } from "./empresas.js";
 import { editarServico } from "./servicos.js";
+import { bensDigitados, imovelDigitado, limparLocacao, ligarLocacao, linhasDaLocacao, mostrarLocacao } from "./locacao.js";
 
 /** Descrição que `aplicarServico` pôs no campo; diferente do campo = o operador mudou o texto. */
 let descricaoAplicada = null;
@@ -43,6 +44,7 @@ export function renderizarServicosEmitir() {
     if ($("#descricao").value === descricaoAplicada) $("#descricao").value = descricaoAplicada = mesmo.descricao;
     atualizarContador($("#descricao"));
     $("#bloco-obra").hidden = !CODIGOS_COM_OBRA.includes(mesmo.codigo_trib_nac);
+    mostrarLocacao(mesmo);
   } else {
     aplicarServico();
   }
@@ -51,6 +53,7 @@ export function renderizarServicosEmitir() {
 
 export function aplicarServico() {
   const s = estado.servicos.find((x) => x.id === Number($("#servico").value));
+  mostrarLocacao(s);
   if (!s) return;
   $("#descricao").value = descricaoAplicada = s.descricao;
   atualizarContador($("#descricao"));
@@ -207,10 +210,14 @@ export function limparEmissao() {
   $("#info-compl").value = "";
   limparLocalPrestacao();
   limparObra();
+  limparLocacao();
+  mostrarLocacao(estado.servicos?.find((x) => x.id === Number($("#servico").value)));
   $("#mes-ref").value = mesPadrao();
   $("#revisao").hidden = true;
   $("#resultado").hidden = true;
 }
+
+ligarLocacao((t) => escolherTomador(t));
 
 export function escolherTomador(t) {
   if (t !== estado.tomador) descartarRevisao();
@@ -291,6 +298,8 @@ function montarPedido() {
     descricao: vazio($("#descricao").value),
     mes_referencia: vazio($("#mes-ref").value),
     obra: obraDigitada(),
+    imovel: imovelDigitado(valor),
+    bens_moveis: bensDigitados(),
     local_prestacao: localPrestacao(),
     informacoes_complementares: vazio($("#info-compl").value),
     reter_federais: estado.reter?.federais ?? null,
@@ -388,12 +397,13 @@ async function revisar() {
   linhas.push(
     ["Prestador", previa.prestador],
     ["Tomador", previa.tomador ?? "Não identificado"],
-    ["Valor", "R$ " + moeda(previa.valor)],
+    [previa.locacao ? "Valor (parte do locador)" : "Valor", "R$ " + moeda(previa.valor)],
     ["Competência", previa.competencia],
     ["Descrição", previa.descricao],
   );
   const tecnicos = [["Série da DPS", previa.serie]];
   if (pedido.obra) linhas.push(["Obra", descreverObra(pedido.obra)]);
+  linhas.push(...linhasDaLocacao(pedido, previa));
   if (pedido.local_prestacao) {
     // o aviso de código fora da tabela fica junto do campo, não no resumo
     const ajuda = $("#local-cidade");

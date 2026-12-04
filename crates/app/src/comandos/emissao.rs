@@ -40,6 +40,12 @@ pub struct PedidoDto {
     /// Nota autorizada que esta substitui.
     #[serde(default)]
     substituir: Option<SubstituirDto>,
+    /// Nota de locação 99.03: cópia do imóvel do cadastro, com os ajustes desta nota (spec 0007).
+    #[serde(default)]
+    imovel: Option<nfse_core::locacao::Imovel>,
+    /// Nota de locação 99.04: os bens móveis digitados na nota.
+    #[serde(default)]
+    bens_moveis: Vec<nfse_core::locacao::BemMovel>,
 }
 
 #[derive(Deserialize)]
@@ -80,9 +86,8 @@ impl PedidoDto {
                 motivo: s.motivo,
                 descricao_motivo: vazio_para_none(s.descricao_motivo),
             }),
-            // A tela Emitir passa a enviar o imóvel e os bens móveis na T8 da spec 0007.
-            imovel: None,
-            bens_moveis: Vec::new(),
+            imovel: self.imovel,
+            bens_moveis: self.bens_moveis,
         })
     }
 }
@@ -491,6 +496,31 @@ mod testes {
             retencao_csll: Some(Valor::de_centesimos(centavos)),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn pedido_leva_imovel_e_bens_moveis() {
+        // R3, R6 (spec 0007): a tela envia a cópia do imóvel (com os ajustes da nota) e os bens.
+        let json = r#"{
+            "empresa_id": 1, "tomador": null, "servico_id": 2, "valor": "3000,00",
+            "descricao": null, "mes_referencia": null, "informacoes_complementares": null,
+            "imovel": { "id_cadastro": 5, "municipio": "3550308",
+                "locacao": { "copropriedade": "50.00", "total_operacao": "3000,00",
+                             "desconto_incondicionado_total": "100,00", "vencimento_original": "2026-12-10" },
+                "unidades": [{ "identificacao": { "cib": "ABCD1234" },
+                               "ajustes": [{ "tipo": "condominio", "valor": "520,00" }] }] },
+            "bens_moveis": [{ "ncm": "84713012", "descricao": "Notebook", "quantidade": 2 }]
+        }"#;
+        let pedido = serde_json::from_str::<PedidoDto>(json).unwrap().pedido().unwrap();
+        let imovel = pedido.imovel.unwrap();
+        assert_eq!(imovel.id_cadastro, Some(5));
+        assert_eq!(imovel.unidades[0].ajustes[0].valor.to_string(), "520.00");
+        assert_eq!(
+            imovel.locacao.vencimento_original,
+            NaiveDate::from_ymd_opt(2026, 12, 10)
+        );
+        assert_eq!(pedido.bens_moveis.len(), 1);
+        assert_eq!(pedido.bens_moveis[0].quantidade, 2);
     }
 
     #[test]

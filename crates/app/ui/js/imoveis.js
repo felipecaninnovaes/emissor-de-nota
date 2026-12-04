@@ -111,8 +111,8 @@ function novaUnidade(u = null) {
   return bloco;
 }
 
-/** Acrescenta um ajuste padrão da base à unidade. */
-function novoAjuste(bloco, a = null) {
+/** Acrescenta um ajuste da base à unidade (`[data-ajustes]` de `bloco`); a tela Emitir também usa. */
+export function novoAjuste(bloco, a = null) {
   const linha = $("#modelo-ajuste-imovel").content.firstElementChild.cloneNode(true);
   $("[data-ajustes]", bloco).append(linha);
   if (a) {
@@ -131,7 +131,7 @@ function mostrarIdentificacao(bloco) {
 }
 
 /** O ajuste do tipo 99 (outros) exige a descrição. */
-function exigirDescricao(linha) {
+export function exigirDescricao(linha) {
   const outros = campoDe(linha, "tipo").value === "outros";
   const descricao = campoDe(linha, "descricao");
   descricao.required = outros;
@@ -216,13 +216,18 @@ function lerUnidades() {
     } else {
       u.identificacao = { cib: v("cib") ?? "" };
     }
-    u.ajustes = $$("[data-ajuste]", bloco).map((linha) => {
-      const a = { tipo: campoDe(linha, "tipo").value, valor: valorDigitado(campoDe(linha, "valor").value) };
-      const d = vazio(campoDe(linha, "descricao").value);
-      if (d) a.descricao = d;
-      return a;
-    });
+    u.ajustes = lerAjustes(bloco);
     return u;
+  });
+}
+
+/** Ajustes da unidade `bloco` no formato de `AjusteBc` (nfse-core). */
+export function lerAjustes(bloco) {
+  return $$("[data-ajuste]", bloco).map((linha) => {
+    const a = { tipo: campoDe(linha, "tipo").value, valor: valorDigitado(campoDe(linha, "valor").value) };
+    const d = vazio(campoDe(linha, "descricao").value);
+    if (d) a.descricao = d;
+    return a;
   });
 }
 
