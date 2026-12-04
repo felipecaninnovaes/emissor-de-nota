@@ -68,6 +68,8 @@ impl ItemImportado {
                 linha: Some(self.linha as i64),
             },
             substituir: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         })
     }
 }

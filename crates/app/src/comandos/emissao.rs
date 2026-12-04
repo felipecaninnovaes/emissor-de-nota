@@ -80,6 +80,9 @@ impl PedidoDto {
                 motivo: s.motivo,
                 descricao_motivo: vazio_para_none(s.descricao_motivo),
             }),
+            // A tela Emitir passa a enviar o imóvel e os bens móveis na T8 da spec 0007.
+            imovel: None,
+            bens_moveis: Vec::new(),
         })
     }
 }
@@ -108,6 +111,8 @@ pub struct PreviaDto {
     pis_proprio: Option<String>,
     cofins_proprio: Option<String>,
     ibs_cbs: Option<IbsCbsPreviaDto>,
+    /// Nota de locação de imóvel (99.03): o total da operação e a parte do locador (`valor`).
+    locacao: Option<LocacaoPreviaDto>,
     /// XML da DPS como seria enviado, sem assinatura (número e hora são provisórios).
     xml: Option<String>,
     /// O serviço tem retenção que depende do tomador: a tela mostra as caixas "Reter nesta nota".
@@ -123,6 +128,15 @@ pub struct PreviaDto {
     erros: Vec<String>,
     /// Alertas que não impedem a emissão (retenção possivelmente indevida).
     avisos: Vec<String>,
+}
+
+/// Valores da locação de imóvel na revisão (spec 0007, R4): `valor` é a parte do locador.
+#[derive(Serialize)]
+pub struct LocacaoPreviaDto {
+    copropriedade: String,
+    total_operacao: String,
+    desconto_incondicionado_total: Option<String>,
+    desconto_condicionado_total: Option<String>,
 }
 
 /// IBS/CBS da DPS: só os códigos que o emissor envia; as alíquotas e os valores são da Sefin.
@@ -207,6 +221,16 @@ pub async fn previa_dps(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Previ
         )
         .to_string(),
     });
+    let locacao = dps
+        .ibs_cbs
+        .as_ref()
+        .and_then(|i| i.imovel.as_ref())
+        .map(|im| LocacaoPreviaDto {
+            copropriedade: im.locacao.copropriedade.to_string(),
+            total_operacao: im.locacao.total_operacao.to_string(),
+            desconto_incondicionado_total: im.locacao.desconto_incondicionado_total.map(|v| v.to_string()),
+            desconto_condicionado_total: im.locacao.desconto_condicionado_total.map(|v| v.to_string()),
+        });
     let xml = nfse_xml::gerar_dps(&dps).ok().map(|(xml, _)| xml);
     let formatado = |v: Option<Valor>| v.filter(|v| v.centesimos() > 0).map(|v| v.to_string());
     let (reter_federais, reter_iss) = pedido.reter.efetiva(tomador.as_ref());
@@ -249,6 +273,7 @@ pub async fn previa_dps(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Previ
         pis_proprio: formatado(pis),
         cofins_proprio: formatado(cofins),
         ibs_cbs,
+        locacao,
         xml,
         retencao_condicional,
         reter_federais,

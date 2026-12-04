@@ -262,6 +262,8 @@ async fn cenario(respostas: Vec<Resposta>) -> Cenario {
             reter: Default::default(),
             origem: Origem::Manual,
             substituir: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         },
     }
 }
@@ -3359,4 +3361,177 @@ async fn previa_iss_retido_sem_aliquota_deixa_retencoes_e_liquido_em_traco() {
     assert_eq!(comp.valores.iss_apurado, None);
     assert_eq!(comp.valores.total_retido, None);
     assert_eq!(comp.valores.liquido, None);
+}
+
+// Spec 0007: nota de locação de imóvel (99.03).
+
+/// Cenário com o leiaute NT 009 e um serviço de aluguel residencial (99.03.01) que passa no
+/// anexo VIII; o pedido leva um imóvel fictício de 100% com uma unidade por CIB.
+async fn cenario_locacao(respostas: Vec<Resposta>) -> Cenario {
+    use nfse_core::locacao::{IdentificacaoUnidade, Locacao, UnidadeImobiliaria};
+    use nfse_core::modelo::{IbsCbs, Issqn, LeiauteDps, TributacaoIssqn};
+    let mut c = cenario(respostas).await;
+    let banco = c.emissor.banco();
+    banco
+        .definir_leiaute_dps(Ambiente::Producao, LeiauteDps::Nt009)
+        .await
+        .unwrap();
+    c.pedido.servico_id = banco
+        .salvar_servico(&Servico {
+            id: None,
+            empresa_id: c.pedido.empresa_id,
+            nome: "Aluguel".into(),
+            descricao: "ALUGUEL REFERENTE A {mes_ref}".into(),
+            codigo_trib_nac: "990301".into(),
+            codigo_trib_mun: None,
+            nbs: Some(nfse_core::locacao::NBS_RESIDENCIAL.into()),
+            tributacao: Tributacao {
+                issqn: Issqn {
+                    tributacao: TributacaoIssqn::NaoIncidencia,
+                    ..Default::default()
+                },
+                ibs_cbs: Some(IbsCbs {
+                    consumo_pessoal: None,
+                    indicador_operacao: "020101".into(),
+                    destinatario_diferente_do_tomador: false,
+                    cst: "200".into(),
+                    classificacao_tributaria: "200027".into(),
+                    governamental: None,
+                    imovel: None,
+                    bens_moveis: Vec::new(),
+                }),
+                total_tributos: TotalTributos::PercentualSimples(Percentual::parse("11.48").unwrap()),
+                ..Default::default()
+            },
+            valor_sugerido: None,
+        })
+        .await
+        .unwrap();
+    c.pedido.valor = Valor::parse("3000").unwrap();
+    c.pedido.imovel = Some(Imovel {
+        id_cadastro: None,
+        municipio: "3511102".into(),
+        locacao: Locacao {
+            copropriedade: Percentual::parse("100").unwrap(),
+            total_operacao: Valor::parse("3000").unwrap(),
+            desconto_incondicionado_total: None,
+            desconto_condicionado_total: None,
+            vencimento_original: None,
+        },
+        unidades: vec![UnidadeImobiliaria {
+            inscricao_imobiliaria: None,
+            identificacao: IdentificacaoUnidade::Cib("ABCD1234".into()),
+            ajustes: Vec::new(),
+        }],
+    });
+    c
+}
+
+fn locacao_de(pedido: &mut PedidoEmissao) -> &mut nfse_core::locacao::Locacao {
+    &mut pedido.imovel.as_mut().unwrap().locacao
+}
+
+#[tokio::test]
+async fn locacao_copropriedade_divide_valor_e_descontos() {
+    // CA5 (R4): o valor digitado é o vTotOper; vServ e descontos são a parte do locador.
+    let mut c = cenario_locacao(vec![]).await;
+    let l = locacao_de(&mut c.pedido);
+    l.copropriedade = Percentual::parse("50").unwrap();
+    l.desconto_incondicionado_total = Some(Valor::parse("100").unwrap());
+    l.desconto_condicionado_total = Some(Valor::parse("30").unwrap());
+    let v = c.emissor.validar(&c.pedido).await.unwrap();
+    assert_eq!(v.erros(), Vec::<String>::new());
+    let dps = &v.dps;
+    assert_eq!(dps.valores.servico.to_string(), "1500.00");
+    assert_eq!(dps.valores.desconto_incondicionado.unwrap().to_string(), "50.00");
+    assert_eq!(dps.valores.desconto_condicionado.unwrap().to_string(), "15.00");
+    let l = &dps.ibs_cbs.as_ref().unwrap().imovel.as_ref().unwrap().locacao;
+    assert_eq!(l.total_operacao.to_string(), "3000.00");
+    assert_eq!(l.desconto_incondicionado_total.unwrap().to_string(), "100.00");
+    let (xml, _) = nfse_xml::gerar_dps(dps).unwrap();
+    assert!(xml.contains("<vServ>1500.00</vServ>"), "{xml}");
+    assert!(xml.contains("<vTotOper>3000.00</vTotOper>"), "{xml}");
+}
+
+#[tokio::test]
+async fn locacao_copropriedade_arredonda_meio_para_cima() {
+    // CA6 (R4, Q1): 33,33% de 1.000,00 = 333,30; 33,335% não existe (TSDec3V2), então o meio para
+    // cima aparece em 33,33% de 1.000,05 = 333,316... → 333,32.
+    let mut c = cenario_locacao(vec![]).await;
+    c.pedido.valor = Valor::parse("1000").unwrap();
+    locacao_de(&mut c.pedido).copropriedade = Percentual::parse("33.33").unwrap();
+    let v = c.emissor.validar(&c.pedido).await.unwrap();
+    assert_eq!(v.dps.valores.servico.to_string(), "333.30");
+
+    c.pedido.valor = Valor::parse("1.50").unwrap();
+    locacao_de(&mut c.pedido).copropriedade = Percentual::parse("50").unwrap();
+    let v = c.emissor.validar(&c.pedido).await.unwrap();
+    assert_eq!(v.dps.valores.servico.to_string(), "0.75");
+    c.pedido.valor = Valor::parse("0.05").unwrap();
+    let v = c.emissor.validar(&c.pedido).await.unwrap();
+    assert_eq!(v.dps.valores.servico.to_string(), "0.03", "0,025 arredonda para 0,03");
+}
+
+#[tokio::test]
+async fn locacao_com_100_por_cento_mantem_o_valor_e_vai_para_a_sefin() {
+    // R4: com 100% os valores são iguais; a nota sai e leva o grupo imovel.
+    let c = cenario_locacao(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let ResultadoEmissao::Autorizada { .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    let enviado = &c.sefin.recebidos()[0];
+    assert!(enviado.contains("<vServ>3000.00</vServ>"), "{enviado}");
+    assert!(enviado.contains("<imovel><cMun>3511102</cMun>"), "{enviado}");
+}
+
+#[tokio::test]
+async fn locacao_invalida_nao_reserva_numero() {
+    // CA11 e CA17 (R7, R12): cada problema aparece e nenhum número é reservado.
+    let c = cenario_locacao(vec![]).await;
+    let mut sem_imovel = c.pedido.clone();
+    sem_imovel.imovel = None;
+    let erros = c.emissor.validar(&sem_imovel).await.unwrap().erros();
+    assert!(erros.iter().any(|e| e.contains("exige o imóvel")), "{erros:?}");
+    assert!(matches!(
+        c.emissor.emitir(&sem_imovel).await,
+        Err(ErroEmissao::DpsInvalida(_))
+    ));
+
+    let mut ajustes = c.pedido.clone();
+    ajustes.imovel.as_mut().unwrap().unidades[0].ajustes = vec![nfse_core::locacao::AjusteBc {
+        tipo: nfse_core::locacao::TipoAjusteBc::Outros,
+        descricao: None,
+        valor: Valor::parse("10").unwrap(),
+    }];
+    assert!(matches!(
+        c.emissor.emitir(&ajustes).await,
+        Err(ErroEmissao::DpsInvalida(_))
+    ));
+
+    c.emissor
+        .banco()
+        .definir_leiaute_dps(Ambiente::Producao, nfse_core::modelo::LeiauteDps::Nt004)
+        .await
+        .unwrap();
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(erros.iter().any(|e| e.contains("exige o leiaute NT 009")), "{erros:?}");
+    assert!(matches!(
+        c.emissor.emitir(&c.pedido).await,
+        Err(ErroEmissao::DpsInvalida(_))
+    ));
+
+    assert!(c.sefin.recebidos().is_empty());
+    let reserva = c.emissor.banco().reservar_dps(c.pedido.empresa_id).await.unwrap();
+    assert_eq!(reserva.numero, 1, "nenhuma tentativa gastou número");
+}
+
+#[tokio::test]
+async fn imovel_em_servico_sem_ibs_cbs_e_recusado() {
+    // CA14 (R9): o serviço comum do cenário não tem IBS/CBS, e o imóvel não pode sumir calado.
+    let c = cenario_locacao(vec![]).await;
+    let base = cenario(vec![]).await;
+    let mut pedido = base.pedido.clone();
+    pedido.imovel = c.pedido.imovel.clone();
+    let erros = base.emissor.validar(&pedido).await.unwrap().erros();
+    assert!(erros.iter().any(|e| e.contains("99.03")), "{erros:?}");
 }

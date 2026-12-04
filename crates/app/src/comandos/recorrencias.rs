@@ -91,6 +91,8 @@ pub async fn listar_recorrencias(
                     reter: Default::default(),
                     origem: r.id.map(Origem::Recorrencia).unwrap_or_default(),
                     substituir: None,
+                    imovel: None,
+                    bens_moveis: Vec::new(),
                 };
                 match validar_pedido(emissor, &pedido).await {
                     Ok((_, _, e)) => erros.extend(e),

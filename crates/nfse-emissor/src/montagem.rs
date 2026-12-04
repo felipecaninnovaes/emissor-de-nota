@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 
+use nfse_core::locacao::{Imovel, TipoLocacao, tipo_de_locacao};
 use nfse_core::modelo::{Documento, LeiauteDps, OperacaoGovernamental, Prestador, Servico as ServicoDps, Valores};
 use nfse_core::{Dps, Valor};
 use nfse_db::empresas::Empresa;
@@ -108,6 +109,7 @@ pub fn aplicar_mes_ref(texto: &str, mes: NaiveDate) -> String {
 
 /// Valor menos as retenções federais e o ISS retido. O ISS só é conhecido quando o serviço traz a
 /// alíquota (valor × alíquota); sem ela quem calcula é a Sefin e aqui não há como saber.
+#[cfg(test)]
 pub(crate) fn valor_liquido(
     valor: Valor,
     federais: &nfse_core::modelo::TributosFederais,
@@ -122,8 +124,45 @@ pub(crate) fn valor_liquido(
         federais: federais.clone(),
         total_tributos: t.total_tributos.clone(),
     };
-    let e = crate::valores::estimar(&valores);
-    (!e.iss_retido_desconhecido(&valores)).then_some(e.liquido)
+    liquido_de(&valores)
+}
+
+/// Líquido dos `Valores` da nota, ou `None` com ISS retido sem alíquota conhecida.
+fn liquido_de(valores: &Valores) -> Option<Valor> {
+    let e = crate::valores::estimar(valores);
+    (!e.iss_retido_desconhecido(valores)).then_some(e.liquido)
+}
+
+/// Valores da nota de locação de imóvel tirados do pedido.
+struct ParteDoLocador {
+    servico: Valor,
+    desconto_incondicionado: Option<Valor>,
+    desconto_condicionado: Option<Valor>,
+    imovel: Option<Imovel>,
+}
+
+/// Na locação de imóvel (99.03), o valor do pedido é o total da operação (`vTotOper`), e a nota
+/// leva a parte do locador: `vServ` e os descontos são a copropriedade × os totais, arredondados
+/// meio para cima (spec 0007, R4 e Q1). Nos outros subitens, o valor do pedido, sem descontos.
+fn parte_do_locador(servico: &Servico, pedido: &PedidoEmissao) -> ParteDoLocador {
+    let imovel_99_03 = tipo_de_locacao(&servico.codigo_trib_nac) == Some(TipoLocacao::Imovel);
+    let Some(mut imovel) = pedido.imovel.clone().filter(|_| imovel_99_03) else {
+        return ParteDoLocador {
+            servico: pedido.valor,
+            desconto_incondicionado: None,
+            desconto_condicionado: None,
+            imovel: pedido.imovel.clone(),
+        };
+    };
+    let l = &mut imovel.locacao;
+    l.total_operacao = pedido.valor;
+    let parte = |v: Valor| v.aplicar(l.copropriedade);
+    ParteDoLocador {
+        servico: parte(pedido.valor),
+        desconto_incondicionado: l.desconto_incondicionado_total.map(parte),
+        desconto_condicionado: l.desconto_condicionado_total.map(parte),
+        imovel: Some(imovel),
+    }
 }
 
 /// Mensagem para as variáveis que sobraram no texto; `campo` abre a frase ("a descrição tem", "as
@@ -359,15 +398,24 @@ pub fn montar_dps(
         .mes_referencia
         .unwrap_or_else(|| mes_anterior(emissao.date_naive()));
     let t = &tributacao_da_nota(servico, tomador, pedido.reter);
-    let federais = federais_com_escolha(t, pedido.valor, pedido.reter);
-    let liquido = valor_liquido(pedido.valor, &federais, t);
+    let locacao = parte_do_locador(servico, pedido);
+    let valor = locacao.servico;
+    let federais = federais_com_escolha(t, valor, pedido.reter);
+    let liquido = liquido_de(&Valores {
+        servico: valor,
+        desconto_incondicionado: locacao.desconto_incondicionado,
+        desconto_condicionado: locacao.desconto_condicionado,
+        issqn: t.issqn.clone(),
+        federais: federais.clone(),
+        total_tributos: t.total_tributos.clone(),
+    });
     let variaveis = |texto: &str| {
         let mut texto = aplicar_mes_ref(texto, mes)
             .replace("{competencia}", &emissao.format("%m/%Y").to_string())
             .replace("{data_emissao}", &emissao.format("%d/%m/%Y").to_string())
             .replace("{tomador}", tomador.map_or("", |t| t.tomador.nome.as_str()))
             .replace("{empresa}", &empresa.nome)
-            .replace("{valor}", &valor_br(pedido.valor));
+            .replace("{valor}", &valor_br(valor));
         // Sem como calcular (ISS retido sem alíquota no serviço) ou sem chave PIX cadastrada, a
         // variável fica e a emissão é barrada com o motivo.
         if let Some(liquido) = liquido {
@@ -411,9 +459,9 @@ pub fn montar_dps(
             informacoes_complementares: pedido.informacoes_complementares.as_deref().map(variaveis),
         },
         valores: Valores {
-            servico: pedido.valor,
-            desconto_incondicionado: None,
-            desconto_condicionado: None,
+            servico: valor,
+            desconto_incondicionado: locacao.desconto_incondicionado,
+            desconto_condicionado: locacao.desconto_condicionado,
             issqn: t.issqn.clone(),
             federais,
             total_tributos: t.total_tributos.clone(),
@@ -425,6 +473,8 @@ pub fn montar_dps(
                     ente,
                     tipo_operacao: PAGAMENTO_POSTERIOR,
                 });
+            i.imovel = locacao.imovel;
+            i.bens_moveis = pedido.bens_moveis.clone();
             i
         }),
     }

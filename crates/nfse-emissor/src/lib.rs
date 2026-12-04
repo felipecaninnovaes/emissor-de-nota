@@ -44,6 +44,7 @@ use chrono::{Datelike, NaiveDate};
 
 use nfse_cert::CertificadoA1;
 use nfse_core::Valor;
+use nfse_core::locacao::{BemMovel, Imovel};
 use nfse_core::modelo::{Ambiente, Documento, Obra, Tomador};
 use nfse_db::dps::{NfseGravada, NfseRecebida, RegistroDps};
 use nfse_db::empresas::Empresa;
@@ -113,6 +114,8 @@ pub struct PedidoEmissao {
     /// `pessoa_id` do tomador vinculado à empresa.
     pub tomador: Option<i64>,
     pub servico_id: i64,
+    /// Valor do serviço (`vServ`); na locação de imóvel (99.03), o valor total da operação
+    /// (`vTotOper`), de que `montar_dps` tira a parte do locador.
     pub valor: Valor,
     /// Substitui a descrição padrão do serviço.
     pub descricao: Option<String>,
@@ -128,6 +131,10 @@ pub struct PedidoEmissao {
     pub origem: Origem,
     /// Nota autorizada que esta substitui (grupo `subst`).
     pub substituir: Option<SubstituirNota>,
+    /// Imóvel da nota de locação (99.03): cópia do cadastro com os ajustes desta nota (ADR 0019).
+    pub imovel: Option<Imovel>,
+    /// Bens móveis da nota de locação de bens móveis (99.04).
+    pub bens_moveis: Vec<BemMovel>,
 }
 
 /// Substituição pedida na emissão: a NFS-e gravada e o motivo (`cMotivo` 01 a 05 ou 99).
@@ -395,6 +402,14 @@ impl<C: Conector> Emissor<C> {
             (None, None) => None,
         };
         let mut dps = montar_dps(&empresa, tomador.as_ref(), &servico, pedido, agora_brasilia());
+        // Sem o grupo IBS/CBS no serviço, o imóvel e os bens móveis não têm onde ir na DPS, e
+        // `Dps::validar` não os veria (spec 0007, R9).
+        if dps.ibs_cbs.is_none() && (pedido.imovel.is_some() || !pedido.bens_moveis.is_empty()) {
+            regras.push(
+                "o imóvel e os bens móveis só vão na nota de locação (subitens 99.03 e 99.04), com o IBS/CBS no cadastro do serviço"
+                    .into(),
+            );
+        }
         if let Some(s) = &pedido.substituir {
             match aplicar_substituicao(&self.banco, &empresa, s, &mut dps).await {
                 Ok(()) => {}
@@ -757,6 +772,8 @@ impl<C: Conector> Emissor<C> {
             reter: Default::default(),
             origem: Origem::Recorrencia(recorrencia_id),
             substituir: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
         })
         .await
     }

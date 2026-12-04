@@ -42,7 +42,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
     - Os testes existentes ficam iguais (invariante).
   - Verificar: `just test -p nfse-xml`; `just test -p nfse-xml -- --ignored valida_no_xsd_oficial` (xmllint no PATH)
 
-- [ ] **T5** — Pedido com imóvel e bens móveis; copropriedade em `montar_dps`; prévia
+- [x] **T5** — Pedido com imóvel e bens móveis; copropriedade em `montar_dps`; prévia
   - Requisitos: R3, R4, R7 (imóvel de outra empresa)
   - Arquivos: `crates/nfse-emissor/src/lib.rs`, `montagem.rs`, `previa.rs`, `testes.rs`
   - Teste: `testes::locacao_copropriedade_*` (CA5, CA6 = 333,30), `testes::locacao_invalida_nao_reserva_numero` (CA11, CA17 sem reservar número), `testes::imovel_de_outra_empresa_recusado`
@@ -101,3 +101,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 - T2: o gerador exige os dois anexos e grava a correlação com `cClassTrib` sempre presente; a leitura que indicava 99.03.04/05 sem `cClassTrib` estava errada (colunas desalinhadas), e a spec e o plano foram corrigidos.
 - T3: os testes das regras ficaram em `locacao::testes` (perto dos tipos), não em `modelo::testes`; `Dps::validar` foi dividida (`validar_ibs_cbs`, `validar_locacao`) por passar de ~140 linhas. Os campos novos de `IbsCbs` entraram nos literais de teste de `nfse-xml` e `nfse-emissor`. `docs/fiscal.md` ganhou as regras já nesta tarefa.
 - T4: os casos XSD da locação também cobrem copropriedade de 100% com desconto condicionado e sem ajustes; o teste de bens móveis confere o escape de `&` na descrição.
+- T5: a conferência do `id_cadastro` de outra empresa e o teste `imovel_de_outra_empresa_recusado` passam para a T6, que cria a tabela `imovel`. Os outros testes são `locacao_copropriedade_divide_valor_e_descontos` (CA5, com desconto condicionado), `locacao_copropriedade_arredonda_meio_para_cima` (CA6), `locacao_com_100_por_cento_mantem_o_valor_e_vai_para_a_sefin`, `locacao_invalida_nao_reserva_numero` (CA11, CA17) e `imovel_em_servico_sem_ibs_cbs_e_recusado`. Este último cobre uma regra nova em `validar_com`: sem IBS/CBS no serviço, o imóvel sumiria da DPS sem aviso. As retenções e o líquido usam a parte do locador, e o líquido desconta os descontos. O `PreviaDto` ganhou `locacao` (copropriedade, total e descontos totais), mas o `PedidoDto` só envia o imóvel a partir da T8. O `previa.rs` não mudou, porque a prévia em PDF usa a DPS de `validar` e o desenho é da T11. Ficou um `valor_liquido` só para os testes.
