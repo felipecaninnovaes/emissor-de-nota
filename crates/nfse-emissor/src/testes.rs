@@ -3578,6 +3578,55 @@ async fn ajuste_da_nota_nao_muda_o_cadastro() {
 }
 
 #[tokio::test]
+async fn copiar_nota_de_locacao_traz_imovel_e_ajustes() {
+    // CA16 (R11): copiar, refazer e substituir trazem o imóvel com os ajustes da nota, e o valor
+    // volta a ser o total da operação (o valor digitado na 99.03), não a parte do locador.
+    use nfse_core::locacao::{AjusteBc, TipoAjusteBc};
+    let mut c = cenario_locacao(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let imovel = c.pedido.imovel.as_mut().unwrap();
+    imovel.locacao.copropriedade = Percentual::parse("50").unwrap();
+    imovel.locacao.desconto_incondicionado_total = Some(Valor::parse("100").unwrap());
+    imovel.unidades[0].ajustes = vec![AjusteBc {
+        tipo: TipoAjusteBc::Condominio,
+        descricao: None,
+        valor: Valor::parse("520").unwrap(),
+    }];
+    let banco = c.emissor.banco();
+    let id = banco
+        .salvar_imovel(&nfse_db::imoveis::Imovel {
+            id: None,
+            empresa_id: c.pedido.empresa_id,
+            descricao: "Sala 12".into(),
+            municipio: imovel.municipio.clone(),
+            copropriedade: imovel.locacao.copropriedade,
+            inquilino: None,
+            unidades: imovel.unidades.clone(),
+        })
+        .await
+        .unwrap();
+    imovel.id_cadastro = Some(id);
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+
+    for r in [
+        c.emissor.dados_para_copiar(nfse.dps_id).await.unwrap(),
+        c.emissor.dados_para_substituir(nfse.dps_id).await.unwrap(),
+    ] {
+        assert_eq!(r.valor.to_string(), "3000.00");
+        let copia = r.imovel.expect("imóvel da nota");
+        assert_eq!(copia.id_cadastro, Some(id));
+        assert_eq!(copia.locacao.copropriedade, Percentual::parse("50").unwrap());
+        assert_eq!(
+            copia.locacao.desconto_incondicionado_total,
+            Some(Valor::parse("100").unwrap())
+        );
+        assert_eq!(copia.unidades[0].ajustes[0].valor.to_string(), "520.00");
+        assert!(r.bens_moveis.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn imovel_de_outra_empresa_recusado() {
     // R7 (ADR 0019): a cópia do imóvel no pedido só pode vir do cadastro da própria empresa.
     let mut c = cenario_locacao(vec![]).await;

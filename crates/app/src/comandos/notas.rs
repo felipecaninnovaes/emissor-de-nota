@@ -195,6 +195,8 @@ pub struct RefazerDto {
     obra: Option<nfse_core::modelo::Obra>,
     local_prestacao: Option<String>,
     informacoes_complementares: Option<String>,
+    imovel: Option<nfse_core::locacao::Imovel>,
+    bens_moveis: Vec<nfse_core::locacao::BemMovel>,
 }
 
 impl From<nfse_emissor::Refazer> for RefazerDto {
@@ -208,6 +210,8 @@ impl From<nfse_emissor::Refazer> for RefazerDto {
             obra: r.obra,
             local_prestacao: r.local_prestacao,
             informacoes_complementares: r.informacoes_complementares,
+            imovel: r.imovel,
+            bens_moveis: r.bens_moveis,
         }
     }
 }

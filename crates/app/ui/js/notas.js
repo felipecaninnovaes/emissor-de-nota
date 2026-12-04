@@ -7,6 +7,7 @@ import { descreverMunicipio } from "./componentes.js";
 import { irPara } from "./navegacao.js";
 import { abrirNota, aplicarServico, escolherTomador, iniciarSubstituicao, limparEmissao, preencherObra } from "./emitir.js";
 import { atualizando } from "./atualizacao.js";
+import { preencherLocacao } from "./locacao.js";
 
 let notasCarregadas = [];
 
@@ -252,6 +253,7 @@ async function levarParaEmissao(comando, n, { manterDescricao, aviso, orientacao
   $("#local-prestacao").value = r.local_prestacao ?? "";
   descreverMunicipio($("#local-prestacao"));
   preencherObra(r.obra);
+  await preencherLocacao(r.imovel, r.bens_moveis);
   const avisos = [aviso];
   if (!servicoAchado) avisos.push("Nenhum serviço do cadastro tem o mesmo código: escolha o serviço.");
   if (n.tomador && !r.tomador) avisos.push(`O tomador "${n.tomador}" não foi encontrado no cadastro desta empresa.`);

@@ -4,8 +4,15 @@
 import { $, $$, esc, estado, invoke, moeda, percentualTela, soDigitos, toast, valorDigitado, vazio } from "./util.js";
 import { exigirDescricao, lerAjustes, novoAjuste } from "./imoveis.js";
 
-/** Imóveis ativos da empresa, como `listar_imoveis` os devolve. */
+/** Imóveis ativos da empresa, como `listar_imoveis` os devolve (com a cópia da nota, se houver). */
 let imoveis = [];
+/**
+ * Imóvel de uma nota copiada, refeita ou substituída: entra no lugar do cadastro, com as unidades e
+ * os ajustes que a nota levou (ADR 0019), mesmo que o cadastro tenha mudado ou saído.
+ */
+let copiaDaNota = null;
+/** Cada carga da lista ganha um número; a resposta de uma carga mais antiga é ignorada. */
+let geracao = 0;
 /** Escolhe o tomador na tela Emitir (passado por `ligarLocacao`, para não importar emitir.js). */
 let escolherTomador = () => {};
 
@@ -26,6 +33,8 @@ export function mostrarLocacao(servico) {
 /** Volta os blocos ao estado inicial (outra empresa ou nota emitida). */
 export function limparLocacao() {
   imoveis = [];
+  copiaDaNota = null;
+  geracao++;
   $("#locacao-imovel").innerHTML = "";
   for (const id of ["#locacao-desc-incond", "#locacao-desc-cond", "#locacao-vencimento"]) $(id).value = "";
   $("#locacao-imovel-ajuda").textContent = "";
@@ -33,23 +42,61 @@ export function limparLocacao() {
   $("#locacao-bens").replaceChildren();
 }
 
-async function carregarImoveis() {
+/** Carrega os imóveis; `escolher` (id) escolhe um e põe as unidades dele na tela. */
+async function carregarImoveis(escolher = null) {
   const empresa = estado.empresa;
   if (!empresa) return;
+  const minha = ++geracao;
   const lista = await invoke("listar_imoveis", { empresaId: empresa.id });
-  if (estado.empresa?.id !== empresa.id) return;
-  imoveis = lista;
+  if (minha !== geracao || estado.empresa?.id !== empresa.id) return;
+  imoveis = comCopiaDaNota(lista);
   const sel = $("#locacao-imovel");
-  const anterior = sel.value;
-  const vazioTexto = lista.length ? "Escolha o imóvel" : 'Nenhum imóvel: cadastre em "Imóveis"';
+  const anterior = escolher ?? sel.value;
+  const vazioTexto = imoveis.length ? "Escolha o imóvel" : 'Nenhum imóvel: cadastre em "Imóveis"';
   sel.innerHTML =
     `<option value="">${esc(vazioTexto)}</option>` +
-    lista.map((i) => `<option value="${i.id}">${esc(i.descricao)}</option>`).join("");
-  if (lista.some((i) => String(i.id) === anterior)) {
+    imoveis.map((i) => `<option value="${i.id}">${esc(i.descricao)}</option>`).join("");
+  if (imoveis.some((i) => String(i.id) === anterior)) {
     sel.value = anterior;
-    descreverImovel(imovelEscolhido());
+    if (escolher != null) aplicarImovel(imovelEscolhido());
+    else descreverImovel(imovelEscolhido());
   } else {
     aplicarImovel(null);
+  }
+}
+
+/** A lista do cadastro com a cópia da nota no lugar do imóvel de origem (ou no topo, se ele saiu). */
+function comCopiaDaNota(lista) {
+  const c = copiaDaNota;
+  if (!c) return lista;
+  const origem = lista.find((i) => i.id === c.id_cadastro);
+  const daNota = {
+    ...origem,
+    id: c.id_cadastro ?? "nota",
+    descricao: origem ? `${origem.descricao} (como na nota de origem)` : "Imóvel da nota de origem (fora do cadastro)",
+    municipio: c.municipio,
+    copropriedade: c.locacao.copropriedade,
+    unidades: c.unidades,
+  };
+  return [daNota, ...lista.filter((i) => i !== origem)];
+}
+
+/**
+ * Preenche os blocos com o que a nota de origem levou (copiar, refazer, substituir). Chamar depois
+ * de escolher o serviço, que decide qual bloco aparece.
+ */
+export async function preencherLocacao(imovel, bens) {
+  copiaDaNota = imovel ?? null;
+  if (imovel && !$("#bloco-imovel").hidden) {
+    const l = imovel.locacao;
+    $("#locacao-desc-incond").value = moeda(l.desconto_incondicionado_total);
+    $("#locacao-desc-cond").value = moeda(l.desconto_condicionado_total);
+    $("#locacao-vencimento").value = l.vencimento_original ?? "";
+    await carregarImoveis(String(imovel.id_cadastro ?? "nota"));
+  }
+  if (bens?.length && !$("#bloco-bens-moveis").hidden) {
+    $("#locacao-bens").replaceChildren();
+    for (const b of bens) novoBem(b);
   }
 }
 
@@ -133,9 +180,14 @@ $("#locacao-unidades").addEventListener("change", (ev) => {
 
 // ---------------------------------------------------------------- bens móveis
 
-function novoBem() {
+function novoBem(b = null) {
   const linha = $("#modelo-bem-movel").content.firstElementChild.cloneNode(true);
   $("#locacao-bens").append(linha);
+  if (b) {
+    $('[data-campo="ncm"]', linha).value = b.ncm;
+    $('[data-campo="descricao"]', linha).value = b.descricao;
+    $('[data-campo="quantidade"]', linha).value = String(b.quantidade);
+  }
   numerarBens();
   return linha;
 }
@@ -183,7 +235,7 @@ export function imovelDigitado(valor) {
   if (vencimento) locacao.vencimento_original = vencimento;
   const blocos = $$("[data-unidade]", $("#locacao-unidades"));
   return {
-    id_cadastro: im.id,
+    id_cadastro: typeof im.id === "number" ? im.id : null,
     municipio: im.municipio,
     locacao,
     unidades: im.unidades.map((u, i) => ({ ...u, ajustes: lerAjustes(blocos[i]) })),

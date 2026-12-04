@@ -2,6 +2,7 @@
 //! substituir a autorizada.
 
 use nfse_core::Valor;
+use nfse_core::locacao::{BemMovel, Imovel};
 use nfse_core::modelo::{Documento, Obra};
 use nfse_db::dps::SituacaoDps;
 use nfse_db::servicos::Servico;
@@ -18,6 +19,8 @@ pub struct Refazer {
     pub tomador: Option<TomadorVinculado>,
     /// Serviço do cadastro com o mesmo código (e NBS, se houver mais de um); o operador confere.
     pub servico_id: Option<i64>,
+    /// Valor digitado na emissão: na nota 99.03, o total da operação (`vTotOper`), não a parte do
+    /// locador que foi no `vServ`.
     pub valor: Valor,
     /// Descrição como foi enviada (com o mês de referência já aplicado).
     pub descricao: String,
@@ -25,6 +28,10 @@ pub struct Refazer {
     /// Município da prestação, só quando não é o da empresa.
     pub local_prestacao: Option<String>,
     pub informacoes_complementares: Option<String>,
+    /// Nota 99.03: a cópia do imóvel enviada, com os ajustes e os descontos desta nota (spec 0007).
+    pub imovel: Option<Imovel>,
+    /// Nota 99.04: os bens móveis enviados.
+    pub bens_moveis: Vec<BemMovel>,
 }
 
 impl<C: Conector> Emissor<C> {
@@ -100,15 +107,20 @@ impl<C: Conector> Emissor<C> {
             .and_then(|s| s.id);
 
         let local_prestacao = Some(modelo.servico.municipio_prestacao).filter(|m| *m != modelo.municipio_emissor);
+        let (imovel, bens_moveis) = modelo.ibs_cbs.map(|i| (i.imovel, i.bens_moveis)).unwrap_or_default();
         Ok(Refazer {
             empresa_id,
             tomador,
             servico_id,
-            valor: modelo.valores.servico,
+            valor: imovel
+                .as_ref()
+                .map_or(modelo.valores.servico, |i| i.locacao.total_operacao),
             descricao: modelo.servico.descricao,
             obra: modelo.servico.obra,
             local_prestacao,
             informacoes_complementares: modelo.servico.informacoes_complementares,
+            imovel,
+            bens_moveis,
         })
     }
 }
