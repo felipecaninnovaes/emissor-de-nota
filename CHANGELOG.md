@@ -4,6 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Empresas → Exportar e Importar: o arquivo `.nfemp` passa a levar os imóveis da empresa, com as unidades, os ajustes da base e o inquilino padrão. Na importação, o imóvel de mesma descrição é atualizado, sem duplicar. Arquivos gerados antes desta versão continuam importando.
 - Prévia em PDF e DANFSe da nota de locação: as Informações Complementares mostram o município do imóvel, a copropriedade, o total da operação, os descontos totais, o vencimento original e cada unidade (CIB ou endereço, inscrição imobiliária e ajustes da base), ou a lista de bens móveis. No DANFSe da nota autorizada, o ajuste da base calculado pela Sefin aparece em "Exclusões" no quadro do IBS/CBS.
 - Recorrências, lote do mês, planilha e pedidos por e-mail: um serviço de locação (subitens 99.03 e 99.04) é recusado só naquele item, com a mensagem de que a nota de locação, por enquanto, só sai pela tela Emitir. Os demais itens seguem normalmente.
 - Notas emitidas: copiar, refazer e substituir uma nota de locação trazem o imóvel como foi na nota (unidades, ajustes, descontos e vencimento) ou os bens móveis, mesmo que o cadastro do imóvel tenha mudado depois. Na nota 99.03, o valor volta a ser o total da operação.

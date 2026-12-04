@@ -13,10 +13,12 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
+use nfse_core::locacao::UnidadeImobiliaria;
 use nfse_core::modelo::{Ambiente, Obra, RegimeTributario, Tomador};
-use nfse_core::{ChavePix, Cnpj, Valor};
+use nfse_core::{ChavePix, Cnpj, Percentual, Valor};
 
 use crate::empresas::{NovaEmpresa, ambiente_texto, validar};
+use crate::imoveis::{Imovel, gravar_imovel};
 use crate::servicos::{Servico, Tributacao, chave_nome, gravar_servico};
 use crate::tomadores::{SELECT_TOMADOR, TipoTomador, gravar_tomador, tipo_e_numero, tomador_de};
 use crate::{Banco, CabecalhoCofre, Cofre, ErroBanco, ErroCofre, Resultado, agora, auditar_em, de_json, json};
@@ -53,6 +55,21 @@ pub struct EmpresaExportada {
     pub servicos: Vec<ServicoExportado>,
     pub tomadores: Vec<TomadorExportado>,
     pub recorrencias: Vec<RecorrenciaExportada>,
+    /// Ausente nos arquivos gerados antes do cadastro de imóveis (spec 0007).
+    #[serde(default)]
+    pub imoveis: Vec<ImovelExportado>,
+}
+
+/// Imóvel do locador (spec 0007, R15), com as unidades e os ajustes padrão.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImovelExportado {
+    pub descricao: String,
+    pub municipio: String,
+    /// Centésimos de ponto percentual (10000 = 100,00%).
+    pub copropriedade: i64,
+    /// Documento do inquilino padrão (um dos `tomadores` do pacote).
+    pub documento_inquilino: Option<String>,
+    pub unidades: Vec<UnidadeImobiliaria>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,6 +129,7 @@ pub struct PreviaEmpresa {
     pub servicos: usize,
     pub tomadores: usize,
     pub recorrencias: usize,
+    pub imoveis: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
@@ -124,6 +142,8 @@ pub struct ResumoImportacaoEmpresa {
     pub tomadores: usize,
     pub recorrencias_novas: usize,
     pub recorrencias_atualizadas: usize,
+    pub imoveis_novos: usize,
+    pub imoveis_atualizados: usize,
 }
 
 fn erro_senha(e: ErroCofre) -> ErroBanco {
@@ -252,6 +272,28 @@ impl Banco {
                 })
             })
             .collect::<Resultado<Vec<_>>>()?;
+            // O inquilino só vai se ainda for tomador da empresa, para estar entre os `tomadores`.
+            let imoveis = sqlx::query(
+                "SELECT i.descricao, i.municipio, i.copropriedade, p.documento, i.unidades_json
+                 FROM imovel i
+                 LEFT JOIN empresa_tomador v ON v.empresa_id = i.empresa_id AND v.pessoa_id = i.inquilino_pessoa_id
+                 LEFT JOIN pessoa p ON p.id = v.pessoa_id
+                 WHERE i.empresa_id = ? AND i.ativo = 1 ORDER BY i.descricao",
+            )
+            .bind(id)
+            .fetch_all(self.pool())
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(ImovelExportado {
+                    descricao: r.get(0),
+                    municipio: r.get(1),
+                    copropriedade: r.get(2),
+                    documento_inquilino: r.get(3),
+                    unidades: de_json(r.get(4), "unidades")?,
+                })
+            })
+            .collect::<Resultado<Vec<_>>>()?;
             empresas.push(EmpresaExportada {
                 cnpj: e.cnpj.as_str().to_owned(),
                 nome: e.nome,
@@ -268,6 +310,7 @@ impl Banco {
                 servicos,
                 tomadores,
                 recorrencias,
+                imoveis,
             });
         }
         Ok(PacoteEmpresas {
@@ -298,6 +341,7 @@ impl Banco {
                 servicos: e.servicos.len(),
                 tomadores: e.tomadores.len(),
                 recorrencias: e.recorrencias.len(),
+                imoveis: e.imoveis.len(),
             });
         }
         Ok(previa)
@@ -325,12 +369,13 @@ impl Banco {
                     return Err(ErroBanco::Regra(format!("{}: tomador sem nome", e.nome)));
                 }
             }
-            validadas.push((*e, nova, servicos));
+            let imoveis = imoveis_de(e)?;
+            validadas.push((*e, nova, servicos, imoveis));
         }
 
         let mut tx = self.transacao().await?;
         let mut resumos = Vec::new();
-        for (e, nova, servicos) in validadas {
+        for (e, nova, servicos, imoveis) in validadas {
             let mut resumo = ResumoImportacaoEmpresa {
                 cnpj: e.cnpj.clone(),
                 nome: e.nome.clone(),
@@ -454,6 +499,7 @@ impl Banco {
                     }
                 }
             }
+            gravar_imoveis(&mut tx, e, empresa_id, imoveis, &pessoas, &mut resumo).await?;
             resumos.push(resumo);
         }
         tx.commit().await?;
@@ -502,6 +548,77 @@ fn servicos_de(e: &EmpresaExportada) -> Resultado<Vec<Servico>> {
             Ok(servico)
         })
         .collect()
+}
+
+/// Imóveis do pacote conferidos pelas regras do cadastro, antes da transação (o inquilino é
+/// resolvido na gravação, depois dos tomadores).
+fn imoveis_de(e: &EmpresaExportada) -> Resultado<Vec<Imovel>> {
+    e.imoveis
+        .iter()
+        .map(|i| {
+            let imovel = Imovel {
+                id: None,
+                empresa_id: 0,
+                descricao: i.descricao.clone(),
+                municipio: i.municipio.clone(),
+                copropriedade: Percentual::de_centesimos(i.copropriedade),
+                inquilino: None,
+                unidades: i.unidades.clone(),
+            };
+            imovel
+                .validar()
+                .map_err(|err| ErroBanco::Regra(format!("{}: imóvel \"{}\": {err}", e.nome, i.descricao.trim())))?;
+            Ok(imovel)
+        })
+        .collect()
+}
+
+/// Grava os imóveis da empresa importada: o de mesma descrição é atualizado, o resto é criado. O
+/// inquilino vem pelo documento, entre os tomadores do pacote (`pessoas`).
+async fn gravar_imoveis(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    e: &EmpresaExportada,
+    empresa_id: i64,
+    imoveis: Vec<Imovel>,
+    pessoas: &HashMap<String, i64>,
+    resumo: &mut ResumoImportacaoEmpresa,
+) -> Resultado<()> {
+    let existentes: HashMap<String, i64> =
+        sqlx::query("SELECT id, descricao FROM imovel WHERE empresa_id = ? AND ativo = 1")
+            .bind(empresa_id)
+            .fetch_all(&mut **tx)
+            .await?
+            .iter()
+            .map(|r| (chave_nome(r.get::<&str, _>(1)), r.get(0)))
+            .collect();
+    for (exportado, imovel) in e.imoveis.iter().zip(imoveis) {
+        let inquilino = match &exportado.documento_inquilino {
+            None => None,
+            Some(doc) => Some(*pessoas.get(doc).ok_or_else(|| {
+                ErroBanco::Regra(format!(
+                    "{}: imóvel \"{}\" do inquilino {doc}, que não veio no arquivo",
+                    e.nome,
+                    imovel.descricao.trim()
+                ))
+            })?),
+        };
+        let id = existentes.get(&chave_nome(&imovel.descricao)).copied();
+        gravar_imovel(
+            &mut **tx,
+            &Imovel {
+                id,
+                empresa_id,
+                inquilino,
+                ..imovel
+            },
+        )
+        .await?;
+        match id {
+            Some(_) => resumo.imoveis_atualizados += 1,
+            None => resumo.imoveis_novos += 1,
+        }
+    }
+    Ok(())
 }
 
 /// Cadastra a empresa nova (marcada para conferir a numeração) ou atualiza a existente sem mexer
@@ -739,6 +856,88 @@ mod testes {
                 .unwrap(),
             2
         );
+    }
+
+    #[tokio::test]
+    async fn exporta_e_importa_imoveis() {
+        // CA20 (R15): dois imóveis, um com o inquilino padrão, voltam com unidades e ajustes.
+        let (banco, id) = origem().await;
+        let inquilino = banco.buscar_tomadores(id, "convenio").await.unwrap()[0].pessoa_id;
+        let sala = crate::imoveis::testes::imovel(id);
+        let mut casa = crate::imoveis::testes::imovel(id);
+        casa.descricao = "Casa de teste".into();
+        casa.inquilino = Some(inquilino);
+        casa.unidades.truncate(1);
+        for i in [&sala, &casa] {
+            banco.salvar_imovel(i).await.unwrap();
+        }
+        let pacote = banco.exportar_empresas(&[id]).await.unwrap();
+        let arquivo = cifrar_rapido(&pacote, "frase da exportacao");
+        let lido = decifrar_pacote(&arquivo, "frase da exportacao").unwrap();
+        assert_eq!(lido, pacote);
+
+        let destino = Banco::em_memoria().await.unwrap();
+        assert_eq!(destino.previa_importacao(&lido).await.unwrap()[0].imoveis, 2);
+        let cnpj = vec![pacote.empresas[0].cnpj.clone()];
+        let resumo = destino.importar_empresas(&lido, &cnpj).await.unwrap();
+        assert_eq!((resumo[0].imoveis_novos, resumo[0].imoveis_atualizados), (2, 0));
+
+        let empresa = destino.empresas().await.unwrap()[0].id;
+        let pessoa = destino.buscar_tomadores(empresa, "convenio").await.unwrap()[0].pessoa_id;
+        let importados = destino.imoveis(empresa).await.unwrap();
+        let sem_ids = |i: &crate::imoveis::Imovel| crate::imoveis::Imovel {
+            id: None,
+            empresa_id: 0,
+            ..i.clone()
+        };
+        assert_eq!(
+            importados.iter().map(sem_ids).collect::<Vec<_>>(),
+            [
+                crate::imoveis::Imovel {
+                    inquilino: Some(pessoa),
+                    ..sem_ids(&casa)
+                },
+                sem_ids(&sala),
+            ]
+        );
+
+        // Reimportar atualiza pela descrição, sem duplicar.
+        let resumo = destino.importar_empresas(&lido, &cnpj).await.unwrap();
+        assert_eq!((resumo[0].imoveis_novos, resumo[0].imoveis_atualizados), (0, 2));
+        assert_eq!(destino.imoveis(empresa).await.unwrap().len(), 2);
+
+        // Arquivo de uma versão anterior, sem imóveis: continua importando.
+        let mut json = serde_json::to_value(&pacote).unwrap();
+        json["empresas"][0].as_object_mut().unwrap().remove("imoveis");
+        let antigo: PacoteEmpresas = serde_json::from_value(json).unwrap();
+        assert!(antigo.empresas[0].imoveis.is_empty());
+        let outro = Banco::em_memoria().await.unwrap();
+        let resumo = outro.importar_empresas(&antigo, &cnpj).await.unwrap();
+        assert_eq!((resumo[0].imoveis_novos, resumo[0].servicos_novos), (0, 1));
+    }
+
+    #[tokio::test]
+    async fn importacao_de_imovel_invalido_nao_grava_nada() {
+        let (banco, id) = origem().await;
+        banco.salvar_imovel(&crate::imoveis::testes::imovel(id)).await.unwrap();
+        let pacote = banco.exportar_empresas(&[id]).await.unwrap();
+        let cnpj = vec![pacote.empresas[0].cnpj.clone()];
+
+        let mut sem_unidades = pacote.clone();
+        sem_unidades.empresas[0].imoveis[0].unidades.clear();
+        let destino = Banco::em_memoria().await.unwrap();
+        let erro = destino.importar_empresas(&sem_unidades, &cnpj).await.unwrap_err();
+        assert!(
+            erro.to_string().contains("imóvel \"Sala comercial de teste\""),
+            "{erro}"
+        );
+        assert!(destino.empresas().await.unwrap().is_empty());
+
+        let mut inquilino_ausente = pacote;
+        inquilino_ausente.empresas[0].imoveis[0].documento_inquilino = Some("52998224725".into());
+        let erro = destino.importar_empresas(&inquilino_ausente, &cnpj).await.unwrap_err();
+        assert!(erro.to_string().contains("não veio no arquivo"), "{erro}");
+        assert!(destino.empresas().await.unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -315,7 +315,7 @@ function desenharEmpresasDoArquivo(vazioTexto) {
             <td class="dado sec-2">${esc(formatarDocumento({ cnpj: e.cnpj }))}</td>
             <td>${esc(e.nome)}</td>
             <td>${situacao[e.situacao]}</td>
-            <td class="sec-1">${e.servicos} serviço(s), ${e.tomadores} tomador(es), ${e.recorrencias} recorrência(s)</td>
+            <td class="sec-1">${e.servicos} serviço(s), ${e.tomadores} tomador(es), ${e.recorrencias} recorrência(s)${e.imoveis ? `, ${e.imoveis} imóvel(is)` : ""}</td>
           </tr>`,
         )
         .join("")
