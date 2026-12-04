@@ -2,7 +2,7 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
-- [ ] **T1** — ADR 0020: encerrar DPS incerta sem prova da Sefin
+- [x] **T1** — ADR 0020: encerrar DPS incerta sem prova da Sefin
   - Requisitos: R4, R6
   - Arquivos: `docs/decisoes/0020-encerrar-dps-incerta-sem-verificar.md` (via `/adr`)
   - Teste: — (documento)
