@@ -637,12 +637,13 @@ impl Banco {
             .map(|r| r.get(0)))
     }
 
-    /// DPS ainda sem resposta definitiva (reservada, enviando ou incerta) que substitui a nota desta
-    /// chave: outra substituta só depois de resolver esta, senão as duas poderiam sair.
+    /// DPS ainda sem resposta definitiva (reservada, enviando, incerta ou encerrada sem verificar)
+    /// que substitui a nota desta chave: outra substituta só depois de resolver esta, senão as duas
+    /// poderiam sair.
     pub async fn substituta_em_andamento(&self, chave: &str) -> Resultado<Option<i64>> {
         Ok(sqlx::query(
             "SELECT id FROM dps
-             WHERE situacao IN ('reservada', 'enviando', 'incerta')
+             WHERE situacao IN ('reservada', 'enviando', 'incerta', 'encerrada')
                AND json_extract(modelo_json, '$.substituicao.chave_substituida') = ?
              LIMIT 1",
         )
@@ -1015,6 +1016,34 @@ pub(crate) mod testes {
         assert_eq!(banco.substituta_em_andamento(&nfse.chave).await.unwrap(), None);
         // A substituída não pode mais ser cancelada aqui.
         assert!(banco.registrar_cancelamento(nfse.id, "<evento/>").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn substituta_encerrada_continua_bloqueando_outra() {
+        // Spec 0008 / ADR 0020: encerrar não libera. Se a Sefin autorizou a substituta encerrada,
+        // uma segunda substituta da mesma nota também sairia.
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let original = banco.reservar_dps(empresa.id).await.unwrap();
+        banco
+            .registrar_envio(original.id, &modelo_para(&original), "<DPS/>")
+            .await
+            .unwrap();
+        let nfse = banco
+            .registrar_autorizacao(original.id, &nfse_recebida())
+            .await
+            .unwrap();
+        let nova = banco.reservar_dps(empresa.id).await.unwrap();
+        let mut modelo = modelo_para(&nova);
+        modelo.substituicao = Some(nfse_core::modelo::Substituicao {
+            chave_substituida: nfse.chave.clone(),
+            motivo: "99".into(),
+            descricao_motivo: None,
+        });
+        banco.registrar_envio(nova.id, &modelo, "<DPS/>").await.unwrap();
+        banco.registrar_incerta(nova.id, "timeout").await.unwrap();
+        banco.encerrar_sem_verificar(nova.id).await.unwrap();
+
+        assert_eq!(banco.substituta_em_andamento(&nfse.chave).await.unwrap(), Some(nova.id));
     }
 
     #[tokio::test]

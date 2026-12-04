@@ -2574,6 +2574,33 @@ async fn substituta_incerta_bloqueia_outra_substituicao() {
 }
 
 #[tokio::test]
+async fn substituta_encerrada_bloqueia_outra_substituicao() {
+    // Spec 0008: encerrar a substituta sem verificar não libera outra substituta da mesma nota.
+    let c = cenario(vec![
+        Resposta::Emitir(Ok(nfse_autorizada())),
+        Resposta::Emitir(Err(ErroSefin::Incerto("timeout".into()))),
+        Resposta::ConsultarDps(Err(ErroSefin::Incerto("timeout".into()))),
+    ])
+    .await;
+    let ResultadoEmissao::Autorizada { nfse: original, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    let pedido = PedidoEmissao {
+        substituir: substituir(original.id),
+        ..c.pedido.clone()
+    };
+    let ResultadoEmissao::Incerta { dps_id, .. } = c.emissor.emitir(&pedido).await.unwrap() else {
+        panic!("esperava incerta")
+    };
+    c.emissor.encerrar_sem_verificar(dps_id).await.unwrap();
+
+    let erro = c.emissor.emitir(&pedido).await.unwrap_err().to_string();
+    assert!(erro.contains("encerrada sem verificar"), "{erro}");
+    assert!(erro.contains("cancele a nota"), "{erro}");
+    assert!(c.sefin.roteiro_vazio());
+}
+
+#[tokio::test]
 async fn substituicao_com_motivo_invalido_nao_gasta_numero() {
     let c = cenario(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
     let ResultadoEmissao::Autorizada { nfse: original, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {

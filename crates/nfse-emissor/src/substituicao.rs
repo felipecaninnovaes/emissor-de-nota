@@ -41,6 +41,12 @@ pub async fn aplicar_substituicao(
         )));
     }
     if let Some(id) = banco.substituta_em_andamento(&nfse.chave).await? {
+        // A encerrada sem verificar (ADR 0020) pode ter sido autorizada: só o "Verificar" resolve.
+        if banco.dps(id).await?.situacao == SituacaoDps::Encerrada {
+            return Err(ErroEmissao::Regra(format!(
+                "a substituta da nota {nota} (DPS {id}) foi encerrada sem verificar e pode ter sido autorizada: use \"Verificar\" nela; se a Sefin não tiver a nota, cancele a nota {nota} e emita outra"
+            )));
+        }
         return Err(ErroEmissao::Regra(format!(
             "já há uma substituta da nota {nota} aguardando a Sefin (DPS {id}): verifique-a antes de emitir outra"
         )));

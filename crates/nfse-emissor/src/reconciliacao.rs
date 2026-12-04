@@ -56,8 +56,13 @@ impl<C: Conector> Emissor<C> {
         let empresa = self.banco.empresa(dps.empresa_id).await?;
         // Com o certificado vencido o mTLS falharia: não tenta e diz o que fazer.
         if let Some(fora) = self.certificado_fora_da_validade(empresa.id).await? {
+            let saida = if dps.situacao == SituacaoDps::Encerrada {
+                ""
+            } else {
+                " ou encerre a DPS sem verificar"
+            };
             return Err(ErroEmissao::Regra(format!(
-                "{fora}: importe o certificado novo da empresa ou encerre a DPS sem verificar"
+                "{fora}: importe o certificado novo da empresa{saida}"
             )));
         }
         let (_, sefin) = self.conectar(&empresa, dps.ambiente).await?;
