@@ -7,6 +7,7 @@ import { carregarRecorrencias } from "./recorrentes.js";
 import { carregarLote } from "./lote.js";
 import { desenharPlanilha, renderizarServicosPlanilha } from "./planilha.js";
 import { carregarTomadores } from "./tomadores.js";
+import { carregarImoveis } from "./imoveis.js";
 import { carregarServicos } from "./servicos.js";
 import { renderizarEmpresas } from "./empresas.js";
 import { carregarConfiguracoes } from "./configuracoes.js";
@@ -31,6 +32,7 @@ export function irPara(tela, focar = false) {
       desenharPlanilha();
     },
     tomadores: carregarTomadores,
+    imoveis: carregarImoveis,
     servicos: carregarServicos,
     empresas: renderizarEmpresas,
     configuracoes: carregarConfiguracoes,

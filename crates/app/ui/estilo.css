@@ -519,6 +519,10 @@ dialog form > .acoes { flex: none; align-items: center; margin: 0; padding: var(
 .nota-obrigatorio { margin-right: auto; font-size: 0.75rem; color: var(--tinta-suave); }
 fieldset.bloco { padding: var(--espaco-3) var(--espaco-4) var(--espaco-4); min-width: 0; }
 fieldset.bloco > .ajuda { margin-top: var(--espaco-3); }
+/* unidades do imóvel: os blocos se empilham; o botão de remover ajuste alinha com os campos */
+#imovel-unidades { display: flex; flex-direction: column; gap: var(--espaco-4); }
+[data-ajustes] > .grade, [data-unidade] > .acoes-linha { margin-top: var(--espaco-3); }
+.celula-botao { align-self: end; }
 .blocos { display: grid; gap: var(--espaco-4); grid-template-columns: minmax(0, 1fr); }
 @container dialogo (min-width: 56rem) {
   .blocos { grid-template-columns: repeat(2, minmax(0, 1fr)); }

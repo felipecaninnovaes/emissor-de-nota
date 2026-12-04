@@ -16,6 +16,7 @@ import "./js/recorrentes.js";
 import "./js/lote.js";
 import "./js/planilha.js";
 import "./js/tomadores.js";
+import "./js/imoveis.js";
 import "./js/consultas.js";
 import "./js/servicos.js";
 import "./js/empresas.js";

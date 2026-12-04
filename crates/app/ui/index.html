@@ -42,6 +42,7 @@
     <button data-tela="planilha" title="Importar planilha"><span class="nav-sigla" aria-hidden="true">PLANILHA</span><span class="nav-rotulo">Importar planilha</span></button>
     <button data-tela="recorrentes" title="Recorrentes"><span class="nav-sigla" aria-hidden="true">RECORR.</span><span class="nav-rotulo">Recorrentes</span></button>
     <button data-tela="tomadores" title="Tomadores"><span class="nav-sigla" aria-hidden="true">TOMAD.</span><span class="nav-rotulo">Tomadores</span></button>
+    <button data-tela="imoveis" title="Imóveis"><span class="nav-sigla" aria-hidden="true">IMÓVEIS</span><span class="nav-rotulo">Imóveis</span></button>
     <button data-tela="servicos" title="Serviços"><span class="nav-sigla" aria-hidden="true">SERVIÇOS</span><span class="nav-rotulo">Serviços</span></button>
     <button data-tela="empresas" title="Empresas"><span class="nav-sigla" aria-hidden="true">EMPRESAS</span><span class="nav-rotulo">Empresas</span></button>
     <button data-tela="configuracoes" title="Configurações"><span class="nav-sigla" aria-hidden="true">CONFIG.</span><span class="nav-rotulo">Configurações</span></button>
@@ -372,6 +373,24 @@
         <p class="ajuda">O tomador é cadastrado uma vez e pode ser usado por várias empresas (ex.: um convênio de várias clínicas).</p>
       </section>
 
+      <!-- ---------- imóveis ---------- -->
+      <section data-tela="imoveis" hidden>
+        <h1 tabindex="-1">Imóveis</h1>
+        <div class="cartao barra">
+          <div class="barra-acoes"><button class="botao primario" id="novo-imovel">Novo imóvel</button></div>
+        </div>
+        <div class="cartao tabela">
+          <div class="rolagem">
+          <table>
+            <caption class="sr">Imóveis da empresa selecionada</caption>
+            <thead><tr><th scope="col">Descrição</th><th scope="col" class="w-municipio sec-1">Município</th><th scope="col" class="w-codigo num">Copropriedade</th><th scope="col" class="w-codigo num sec-2">Unidades</th><th scope="col" class="sec-1">Inquilino padrão</th><th scope="col" class="w-acoes"><span class="sr">Ações</span></th></tr></thead>
+            <tbody id="lista-imoveis"></tbody>
+          </table>
+          </div>
+        </div>
+        <p class="ajuda">Imóveis que a empresa aluga, para a nota de locação (subitem 99.03). A nota leva uma cópia do imóvel: mudar o cadastro não muda as notas já emitidas.</p>
+      </section>
+
       <!-- ---------- serviços ---------- -->
       <section data-tela="servicos" hidden>
         <h1 tabindex="-1">Serviços</h1>
@@ -675,6 +694,80 @@
     <div class="acoes"><span class="nota-obrigatorio" aria-hidden="true">* obrigatório</span><button class="botao" value="cancelar" formnovalidate>Cancelar</button><button class="botao primario" value="salvar">Salvar</button></div>
   </form>
 </dialog>
+
+<dialog id="dlg-imovel" class="largo" aria-labelledby="titulo-dlg-imovel">
+  <form method="dialog" id="form-imovel" novalidate>
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-imovel">Imóvel</h2>
+      <p class="ajuda" data-empresa-dialogo></p>
+    </header>
+    <div class="dialogo-corpo">
+      <div class="grade">
+        <div class="c8"><label for="imovel-descricao">Descrição</label><input id="imovel-descricao" name="descricao" required maxlength="150">
+          <p class="ajuda">Para achar o imóvel na emissão (ex.: Sala 12 do Edifício Central). Não vai na nota.</p></div>
+        <div class="c4"><label for="imovel-copropriedade">Copropriedade do locador (%)</label><input id="imovel-copropriedade" name="copropriedade" required data-formato="pct" inputmode="decimal">
+          <p class="ajuda">Parte do imóvel que é desta empresa; a nota sai com essa parte do valor.</p></div>
+        <div class="c6"><label for="imovel-municipio">Município do imóvel</label>
+          <div class="busca">
+            <input id="imovel-municipio" name="municipio" required placeholder="Nome ou código IBGE" data-formato="ibge" autocomplete="off" aria-describedby="imovel-municipio-nome">
+            <div class="resultados" hidden></div>
+          </div>
+          <p class="ajuda" id="imovel-municipio-nome" aria-live="polite"></p></div>
+        <div class="c6">
+          <label for="imovel-inquilino-termo">Inquilino padrão</label>
+          <div class="escolhido" data-imovel-escolhido hidden><span data-imovel-inquilino></span>
+            <button type="button" class="botao pequeno" data-imovel-trocar>Trocar</button></div>
+          <div class="busca" data-imovel-busca>
+            <input id="imovel-inquilino-termo" data-imovel-termo placeholder="Buscar tomador por nome ou CNPJ/CPF..." autocomplete="off">
+            <div class="resultados" data-imovel-resultados hidden></div>
+          </div>
+          <p class="ajuda">Opcional: vem escolhido como tomador na emissão.</p>
+        </div>
+      </div>
+      <div id="imovel-unidades"></div>
+      <div class="acoes-linha"><button type="button" class="botao" id="imovel-adicionar-unidade">Adicionar unidade</button></div>
+      <p class="ajuda">De 1 a 99 unidades imobiliárias. Os ajustes são as parcelas inclusas no aluguel (IPTU, condomínio etc.) e vêm sugeridos na emissão, onde dá para mudar nota a nota.</p>
+      <div id="erro-imovel" class="aviso erro" role="alert" hidden></div>
+    </div>
+    <div class="acoes"><span class="nota-obrigatorio" aria-hidden="true">* obrigatório</span><button class="botao" value="cancelar" formnovalidate>Cancelar</button><button class="botao primario" value="salvar">Salvar</button></div>
+  </form>
+</dialog>
+
+<template id="modelo-unidade-imovel">
+  <fieldset class="bloco" data-unidade>
+    <legend data-titulo-unidade></legend>
+    <div class="grade">
+      <div class="c4"><label data-para="inscricao">Inscrição imobiliária fiscal</label><input data-campo="inscricao" maxlength="30"></div>
+      <div class="c3"><label data-para="identificacao">Identificação</label>
+        <select data-campo="identificacao"><option value="cib">CIB</option><option value="endereco">Endereço</option></select></div>
+      <div class="c5" data-so="cib"><label data-para="cib" class="obrigatorio">CIB</label><input data-campo="cib" required minlength="8" maxlength="8">
+        <p class="ajuda">Cadastro Imobiliário Brasileiro, 8 caracteres.</p></div>
+      <div class="c5" data-so="endereco"><label data-para="cep" class="obrigatorio">CEP</label><input data-campo="cep" required data-formato="cep" maxlength="9" inputmode="numeric"></div>
+      <div class="c8" data-so="endereco"><label data-para="logradouro" class="obrigatorio">Logradouro</label><input data-campo="logradouro" required maxlength="255"></div>
+      <div class="c4" data-so="endereco"><label data-para="numero" class="obrigatorio">Número</label><input data-campo="numero" required maxlength="60"></div>
+      <div class="c6" data-so="endereco"><label data-para="complemento">Complemento</label><input data-campo="complemento" maxlength="156"></div>
+      <div class="c6" data-so="endereco"><label data-para="bairro">Bairro</label><input data-campo="bairro" maxlength="60"></div>
+    </div>
+    <div data-ajustes></div>
+    <div class="acoes-linha"><button type="button" class="botao pequeno" data-adicionar-ajuste>Adicionar ajuste</button><button type="button" class="botao pequeno perigo" data-remover-unidade>Remover unidade</button></div>
+  </fieldset>
+</template>
+
+<template id="modelo-ajuste-imovel">
+  <div class="grade" data-ajuste>
+    <div class="c3"><label data-para="tipo">Tipo de ajuste</label>
+      <select data-campo="tipo">
+        <option value="tributos">01 – Tributos (IPTU etc.)</option>
+        <option value="emolumentos">02 – Emolumentos</option>
+        <option value="condominio">03 – Condomínio</option>
+        <option value="redutor_social">04 – Redutor social</option>
+        <option value="outros">99 – Outros</option>
+      </select></div>
+    <div class="c5"><label data-para="descricao">Descrição</label><input data-campo="descricao" maxlength="150"></div>
+    <div class="c2"><label data-para="valor" class="obrigatorio">Valor (R$)</label><input data-campo="valor" required data-formato="valor" inputmode="decimal" class="campo-valor"></div>
+    <div class="c2 celula-botao"><button type="button" class="botao pequeno" data-remover-ajuste>Remover</button></div>
+  </div>
+</template>
 
 <dialog id="dlg-recorrencia" aria-labelledby="titulo-recorrencia">
   <form method="dialog" id="form-recorrencia" novalidate>

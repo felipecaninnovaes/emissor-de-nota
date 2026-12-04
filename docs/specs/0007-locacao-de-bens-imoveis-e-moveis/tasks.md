@@ -54,7 +54,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: `imoveis::testes::salva_e_le_igual` (CA2), `imoveis::testes::recusa_*` (CA3), `imoveis::testes::nao_desativa_com_nota_incerta` (CA19), `empresas::testes` (excluir empresa com imóvel)
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T7** — Tela Imóveis
+- [x] **T7** — Tela Imóveis
   - Requisitos: R2
   - Arquivos: `crates/app/src/comandos/imoveis.rs`, `comandos/mod.rs`, `main.rs` (`generate_handler!`), `crates/app/ui/index.html`, `ui/js/imoveis.js`, `ui/js/navegacao.js`, `ui/app.js`, `CHANGELOG.md`
   - Teste: comandos finos sobre `nfse-db` (já testado na T6); conferência no app com `just run` sobre uma cópia do banco
@@ -109,3 +109,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - `imoveis::testes::nao_desativa_com_nota_incerta` (CA19, que confere também que a DPS gravada não muda);
   - a exclusão de empresa com imóvel, que ficou em `dps::testes::exclusao_de_empresa_depende_do_historico`, onde já estava o teste de exclusão;
   - `nfse-emissor` `testes::imovel_de_outra_empresa_recusado`, que veio da T5: `validar_com` recusa `id_cadastro` de outra empresa ou inexistente.
+- T7: o teste ficou em `comandos::imoveis::testes` (`emissor-nfse`): a empresa vem do argumento do comando, não do corpo, e o nome do inquilino é só de leitura. `desativar_imovel` confere no comando que o imóvel é da empresa, porque `Banco::desativar_imovel` recebe só o id. O inquilino cujo vínculo com a empresa foi desfeito aparece vazio no diálogo. As unidades e os ajustes são montados de `<template>` do `index.html`, com nomes por posição (`u2_a1_valor`), para o erro `campo: motivo` achar o campo. O CSS ganhou três regras para os blocos das unidades. A conferência no app (`just run`) fica com o usuário.
