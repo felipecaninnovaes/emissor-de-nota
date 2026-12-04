@@ -396,6 +396,16 @@ impl<C: Conector> Emissor<C> {
         if servico.empresa_id != empresa.id {
             regras.push("o serviço escolhido é de outra empresa".to_owned());
         }
+        // A cópia do imóvel leva o id do cadastro de onde saiu (ADR 0019); ele tem de ser da empresa.
+        if let Some(id) = pedido.imovel.as_ref().and_then(|i| i.id_cadastro) {
+            match self.banco.imovel(id).await {
+                Ok(i) if i.empresa_id == empresa.id => {}
+                Ok(_) | Err(ErroBanco::NaoEncontrado(_)) => {
+                    regras.push("o imóvel escolhido não é desta empresa".to_owned())
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
         let tomador = match (tomador_avulso, pedido.tomador) {
             (Some(t), _) => Some(t),
             (None, Some(id)) => Some(self.banco.tomador(empresa.id, id).await?),
@@ -866,8 +876,8 @@ pub struct Validacao {
     /// A DPS como sairia agora (sem série e número, que vêm da reserva).
     pub dps: nfse_core::Dps,
     pub empresa: Empresa,
-    /// Impedimentos do emissor, na ordem em que a emissão os confere: serviço de outra empresa,
-    /// substituição, variáveis da descrição e certificado.
+    /// Impedimentos do emissor, na ordem em que a emissão os confere: serviço e imóvel de outra
+    /// empresa, imóvel ou bens móveis sem IBS/CBS, substituição, variáveis da descrição e certificado.
     pub regras: Vec<String>,
     /// Erros de preenchimento da DPS (`Dps::validar`, a mesma conferência de `gerar_dps`).
     pub dps_invalida: Vec<String>,

@@ -48,7 +48,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: `testes::locacao_copropriedade_*` (CA5, CA6 = 333,30), `testes::locacao_invalida_nao_reserva_numero` (CA11, CA17 sem reservar número), `testes::imovel_de_outra_empresa_recusado`
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T6** — Cadastro de imóveis no banco
+- [x] **T6** — Cadastro de imóveis no banco
   - Requisitos: R2, R14
   - Arquivos: `crates/nfse-db/migrations/0011_imoveis.sql` (CRLF), `crates/nfse-db/src/imoveis.rs`, `lib.rs`, `empresas.rs` (laço de `excluir_empresa`)
   - Teste: `imoveis::testes::salva_e_le_igual` (CA2), `imoveis::testes::recusa_*` (CA3), `imoveis::testes::nao_desativa_com_nota_incerta` (CA19), `empresas::testes` (excluir empresa com imóvel)
@@ -102,3 +102,10 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 - T3: os testes das regras ficaram em `locacao::testes` (perto dos tipos), não em `modelo::testes`; `Dps::validar` foi dividida (`validar_ibs_cbs`, `validar_locacao`) por passar de ~140 linhas. Os campos novos de `IbsCbs` entraram nos literais de teste de `nfse-xml` e `nfse-emissor`. `docs/fiscal.md` ganhou as regras já nesta tarefa.
 - T4: os casos XSD da locação também cobrem copropriedade de 100% com desconto condicionado e sem ajustes; o teste de bens móveis confere o escape de `&` na descrição.
 - T5: a conferência do `id_cadastro` de outra empresa e o teste `imovel_de_outra_empresa_recusado` passam para a T6, que cria a tabela `imovel`. Os outros testes são `locacao_copropriedade_divide_valor_e_descontos` (CA5, com desconto condicionado), `locacao_copropriedade_arredonda_meio_para_cima` (CA6), `locacao_com_100_por_cento_mantem_o_valor_e_vai_para_a_sefin`, `locacao_invalida_nao_reserva_numero` (CA11, CA17) e `imovel_em_servico_sem_ibs_cbs_e_recusado`. Este último cobre uma regra nova em `validar_com`: sem IBS/CBS no serviço, o imóvel sumiria da DPS sem aviso. As retenções e o líquido usam a parte do locador, e o líquido desconta os descontos. O `PreviaDto` ganhou `locacao` (copropriedade, total e descontos totais), mas o `PedidoDto` só envia o imóvel a partir da T8. O `previa.rs` não mudou, porque a prévia em PDF usa a DPS de `validar` e o desenho é da T11. Ficou um `valor_liquido` só para os testes.
+- T6: a conferência das unidades saiu de `validar_imovel` para `validar_unidades` (`nfse-core`), e o cadastro a chama por `modelo::erros_das_unidades`. A NBS dos ajustes continua só na nota, que conhece o serviço. `Imovel::validar` (`nfse-db`) devolve o primeiro erro como `campo: motivo` (`copropriedade:`, `unidades[2].ajustes[1]:`), para a T7 levar a mensagem para junto do campo. O inquilino tem de estar vinculado à empresa. Os testes ficaram assim:
+  - `imoveis::testes::salva_e_le_igual` (CA2);
+  - `imoveis::testes::recusa_unidades_e_copropriedade_fora_do_limite` (CA3, que confere também 99 unidades, CIB, tipo 99 sem descrição e município);
+  - `imoveis::testes::recusa_inquilino_e_imovel_de_outra_empresa`;
+  - `imoveis::testes::nao_desativa_com_nota_incerta` (CA19, que confere também que a DPS gravada não muda);
+  - a exclusão de empresa com imóvel, que ficou em `dps::testes::exclusao_de_empresa_depende_do_historico`, onde já estava o teste de exclusão;
+  - `nfse-emissor` `testes::imovel_de_outra_empresa_recusado`, que veio da T5: `validar_com` recusa `id_cadastro` de outra empresa ou inexistente.

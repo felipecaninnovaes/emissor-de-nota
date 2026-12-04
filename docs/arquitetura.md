@@ -67,6 +67,7 @@ Um SQLite (SQLCipher) por máquina (`emissor.db` em `app_data_dir()`), em modo W
 | `certificado` | `.pfx` e senha cifrados, thumbprint, titular, validade, ativo (histórico) |
 | `empresa_tomador` | Vínculo empresa × tomador: e-mails de envio, observação, `retem_federais`, `retem_iss`, `tipo` (privado, federal, estadual, distrito_federal ou municipal) |
 | `servico` | Catálogo por empresa: descrição, códigos, tributação (JSON), valor sugerido |
+| `imovel` | Imóveis do locador por empresa (nota de locação 99.03): descrição, município, copropriedade, inquilino padrão, unidades com ajustes padrão (JSON), ativo. A nota leva uma cópia ([ADR 0019](decisoes/0019-cadastro-de-imoveis-e-copia-na-nota.md)) |
 | `dps` | Uma por tentativa: empresa, ambiente, série, número, Id (único por ambiente), situação, modelo, XML assinado, tentativas, erro |
 | `nfse` | Documento fiscal: chave, número, XML autorizado e SHA-256, valor, competência |
 | `evento` | Eventos da NFS-e (cancelamento) |

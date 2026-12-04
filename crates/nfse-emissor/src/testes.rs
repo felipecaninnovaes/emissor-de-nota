@@ -3535,3 +3535,58 @@ async fn imovel_em_servico_sem_ibs_cbs_e_recusado() {
     let erros = base.emissor.validar(&pedido).await.unwrap().erros();
     assert!(erros.iter().any(|e| e.contains("99.03")), "{erros:?}");
 }
+
+#[tokio::test]
+async fn imovel_de_outra_empresa_recusado() {
+    // R7 (ADR 0019): a cópia do imóvel no pedido só pode vir do cadastro da própria empresa.
+    let mut c = cenario_locacao(vec![]).await;
+    let banco = c.emissor.banco();
+    let outra = banco
+        .cadastrar_empresa(&NovaEmpresa {
+            cnpj: Cnpj::parse("11222333000262").unwrap(),
+            nome: "OUTRA EMPRESA LTDA".into(),
+            inscricao_municipal: None,
+            municipio_emissor: "3511102".into(),
+            regime: RegimeTributario {
+                simples: SituacaoSimples::MeEpp,
+                apuracao_simples: Some(ApuracaoSimples::TudoNoSimples),
+                regime_especial: 0,
+            },
+            ambiente: Ambiente::Producao,
+            serie: "1".into(),
+            telefone: None,
+            email: None,
+            chave_pix: None,
+        })
+        .await
+        .unwrap();
+    let copia = c.pedido.imovel.clone().unwrap();
+    let cadastro = |empresa_id| nfse_db::imoveis::Imovel {
+        id: None,
+        empresa_id,
+        descricao: "Imóvel de teste".into(),
+        municipio: copia.municipio.clone(),
+        copropriedade: copia.locacao.copropriedade,
+        inquilino: None,
+        unidades: copia.unidades.clone(),
+    };
+    let alheio = banco.salvar_imovel(&cadastro(outra.id)).await.unwrap();
+    let proprio = banco.salvar_imovel(&cadastro(c.pedido.empresa_id)).await.unwrap();
+
+    c.pedido.imovel.as_mut().unwrap().id_cadastro = Some(proprio);
+    assert_eq!(
+        c.emissor.validar(&c.pedido).await.unwrap().erros(),
+        Vec::<String>::new()
+    );
+
+    for id in [alheio, 9_999] {
+        c.pedido.imovel.as_mut().unwrap().id_cadastro = Some(id);
+        let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+        assert!(
+            erros.iter().any(|e| e.contains("imóvel escolhido não é desta empresa")),
+            "{id}: {erros:?}"
+        );
+        assert!(matches!(c.emissor.emitir(&c.pedido).await, Err(ErroEmissao::Regra(_))));
+    }
+    assert!(c.sefin.recebidos().is_empty());
+}

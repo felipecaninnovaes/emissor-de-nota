@@ -368,6 +368,7 @@ impl Banco {
             "recorrencia",
             "dps",
             "servico",
+            "imovel",
             "empresa_tomador",
             "numeracao",
             "certificado",

@@ -876,7 +876,7 @@ pub(crate) mod testes {
         use crate::empresas::Exclusao;
         use crate::empresas::testes::nova_empresa;
 
-        // Sem nota: sai tudo (inclusive DPS só reservada e serviços).
+        // Sem nota: sai tudo (inclusive DPS só reservada, serviços e imóveis).
         let (banco, cofre, empresa) = banco_com_empresa().await;
         banco
             .importar_certificado(&cofre, empresa.id, crate::empresas::testes::PFX, "1234")
@@ -884,6 +884,8 @@ pub(crate) mod testes {
             .unwrap();
         let reservada = banco.reservar_dps(empresa.id).await.unwrap();
         let servico_id = crate::recorrencias::testes::servico(&banco, empresa.id, Some("10")).await;
+        let imovel = crate::imoveis::testes::imovel(empresa.id);
+        banco.salvar_imovel(&imovel).await.unwrap();
         let recorrencia = banco
             .salvar_recorrencia(&crate::recorrencias::Recorrencia {
                 id: None,
@@ -909,6 +911,12 @@ pub(crate) mod testes {
             .unwrap()
             .get(0);
         assert_eq!(certificados, 0);
+        let imoveis: i64 = sqlx::query("SELECT COUNT(*) FROM imovel")
+            .fetch_one(banco.pool())
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(imoveis, 0);
 
         // Envio sem resposta: recusa.
         let empresa = banco.cadastrar_empresa(&nova_empresa()).await.unwrap();

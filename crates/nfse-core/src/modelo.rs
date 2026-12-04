@@ -12,7 +12,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::dps::{DpsId, DpsIdInvalido, Inscricao};
-use crate::locacao::{BemMovel, IdentificacaoUnidade, Imovel, TipoLocacao};
+use crate::locacao::{BemMovel, IdentificacaoUnidade, Imovel, TipoLocacao, UnidadeImobiliaria};
 use crate::{Cnpj, Cpf, Percentual, Valor};
 
 /// Versão do leiaute gerado (`DPS/@versao`).
@@ -797,11 +797,30 @@ fn validar_imovel(v: &mut Validador, im: &Imovel, nbs: Option<&str>) {
         "ibs_cbs.imovel.locacao.desconto_condicionado_total",
         l.desconto_condicionado_total,
     );
-    if !(1..=99).contains(&im.unidades.len()) {
-        v.erro("ibs_cbs.imovel.unidades", "informe de 1 a 99 unidades imobiliárias");
-    }
+    validar_unidades(v, "ibs_cbs.imovel.", &im.unidades);
     for (n, u) in im.unidades.iter().enumerate() {
-        let campo = |c: &str| format!("ibs_cbs.imovel.unidades[{}].{c}", n + 1);
+        for (k, a) in u.ajustes.iter().enumerate() {
+            if let Some(aceitas) = a.tipo.nbs_aceitas()
+                && !nbs.is_some_and(|n| aceitas.contains(&n))
+            {
+                let lista: Vec<String> = aceitas.iter().map(|n| crate::locacao::nbs_com_pontos(n)).collect();
+                v.erro(
+                    &format!("ibs_cbs.imovel.unidades[{}].ajustes[{}]", n + 1, k + 1),
+                    format!("o ajuste do tipo {} só vale com a NBS {}", a.tipo, lista.join(" ou ")),
+                );
+            }
+        }
+    }
+}
+
+/// Unidades imobiliárias e ajustes, sem a NBS do serviço (que só a nota conhece). `prefixo` vai
+/// antes de `unidades[N]` no nome do campo: a DPS e o cadastro de imóveis usam a mesma conferência.
+fn validar_unidades(v: &mut Validador, prefixo: &str, unidades: &[UnidadeImobiliaria]) {
+    if !(1..=99).contains(&unidades.len()) {
+        v.erro(&format!("{prefixo}unidades"), "informe de 1 a 99 unidades imobiliárias");
+    }
+    for (n, u) in unidades.iter().enumerate() {
+        let campo = |c: &str| format!("{prefixo}unidades[{}].{c}", n + 1);
         v.opcional_texto(&campo("inscricao_imobiliaria"), &u.inscricao_imobiliaria, 1, 30);
         match &u.identificacao {
             IdentificacaoUnidade::Cib(c) => {
@@ -822,15 +841,6 @@ fn validar_imovel(v: &mut Validador, im: &Imovel, nbs: Option<&str>) {
         }
         for (k, a) in u.ajustes.iter().enumerate() {
             let campo = campo(&format!("ajustes[{}]", k + 1));
-            if let Some(aceitas) = a.tipo.nbs_aceitas()
-                && !nbs.is_some_and(|n| aceitas.contains(&n))
-            {
-                let lista: Vec<String> = aceitas.iter().map(|n| crate::locacao::nbs_com_pontos(n)).collect();
-                v.erro(
-                    &campo,
-                    format!("o ajuste do tipo {} só vale com a NBS {}", a.tipo, lista.join(" ou ")),
-                );
-            }
             match (&a.descricao, a.tipo) {
                 (None, crate::locacao::TipoAjusteBc::Outros) => {
                     v.erro(&campo, "o ajuste do tipo 99 (outros) exige a descrição")
@@ -841,6 +851,14 @@ fn validar_imovel(v: &mut Validador, im: &Imovel, nbs: Option<&str>) {
             v.valor15(&format!("{campo}.valor"), a.valor);
         }
     }
+}
+
+/// Erros das unidades imobiliárias de um imóvel do cadastro (`unidades[N].campo: motivo`), com as
+/// mesmas regras da DPS, menos a NBS dos ajustes, que depende do serviço da nota.
+pub fn erros_das_unidades(unidades: &[UnidadeImobiliaria]) -> Vec<String> {
+    let mut v = Validador { erros: Vec::new() };
+    validar_unidades(&mut v, "", unidades);
+    v.erros
 }
 
 fn validar_bens_moveis(v: &mut Validador, bens: &[BemMovel]) {
