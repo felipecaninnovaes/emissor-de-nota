@@ -66,6 +66,10 @@ check-servidor $DATABASE_URL="postgres://nuvem:nuvem@127.0.0.1:55432/nuvem":
     cargo clippy --manifest-path servidor/Cargo.toml --all-targets --locked -- -D warnings
     cargo test --manifest-path servidor/Cargo.toml --locked -- --include-ignored
 
+# Remove as worktrees de .claude/worktrees/ já entregues na main (--simular só lista); roda também no início de cada sessão do Claude
+limpar-worktrees *args:
+    bash .claude/hooks/limpar-worktrees.sh {{args}}
+
 # Procura segredos no histórico git
 scan-secrets:
     gitleaks git --redact --no-banner .

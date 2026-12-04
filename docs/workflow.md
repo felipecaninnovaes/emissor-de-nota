@@ -51,6 +51,18 @@ Verifica, organiza commits, push (com confirmação) e `gh pr create` com o temp
   O GitHub marca o PR como merged quando os commits chegam à `main`. O ruleset da `main` com "Require signed commits" impede o merge pelo botão.
 - Rebase na `main` antes do PR se houver conflito; force push só com `--force-with-lease` na própria branch.
 
+### Worktrees
+
+Várias sessões do Claude na mesma pasta editam os arquivos umas das outras, e o hook `Stop` de uma passava a cobrar o `just check` do trabalho pela metade da outra. Por isso cada alteração tem a própria worktree, sem precisar pedir:
+
+- **Edição só em worktree:** `.claude/hooks/guard-worktree.sh` (PreToolUse de `Write|Edit|MultiEdit`) recusa editar arquivo do checkout principal e manda abrir uma worktree com `EnterWorktree`. Ficam liberados os arquivos fora do repositório e os ignorados pelo git (`.claude/settings.local.json`, por exemplo). Edições pelo shell (`sed`, redirecionamento) não passam pelo hook; a regra no [AGENTS.md](../AGENTS.md) vale para elas também.
+- **Correção no meio de outra tarefa:** vai para outra worktree e outra branch, a partir da `main`, e não para a worktree da tarefa em andamento.
+- **`Stop` por sessão:** `stop-check.sh` roda o `just check` na worktree da sessão (o `cwd` dela), e não no checkout principal.
+- **Limpeza:** `.claude/hooks/limpar-worktrees.sh` roda no `SessionStart` e em `just limpar-worktrees` (`--simular` só lista). Remove a worktree e apaga a branch (`git branch -d`) só quando a branch teve commits, já está na `main` local, não tem alteração nem arquivo novo e não muda há 24 horas; worktree travada (`git worktree lock`) ou a da própria sessão nunca saem. O `target/` de cada worktree vai junto, e é o que mais ocupa disco.
+- **App do Claude:** com "Auto-archive after PR merge or close" ligado, a sessão é arquivada quando o PR fica merged (o push da `main` com `--ff-only` basta para o GitHub marcar) e o app apaga a worktree dela. É configuração da conta, não do repositório.
+- No Windows, a primeira compilação de uma worktree também compila o OpenSSL embutido, e o Perl do Git Bash (`/usr/bin/perl`) não o configura. O `stop-check.sh` aponta `OPENSSL_SRC_PERL` para o primeiro Perl do PATH fora do Git (o Strawberry); rodando `just` à mão pelo Git Bash, defina a variável do mesmo jeito.
+- Cada worktree compila do zero na primeira vez; o `CARGO_TARGET_DIR` não é compartilhado porque builds paralelos esperariam um pelo outro no lock do cargo.
+
 ## Onde cada regra vive
 
 | Tipo | Mecanismo | Exemplo |

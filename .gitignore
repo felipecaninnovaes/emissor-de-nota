@@ -62,4 +62,5 @@ Thumbs.db
 # Claude Code: estado local dos hooks e preferências pessoais
 .claude/.stop-check.ok
 .claude/settings.local.json
+.claude/worktrees/
 CLAUDE.local.md

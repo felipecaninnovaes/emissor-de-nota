@@ -15,4 +15,10 @@ fi
 if grep -q 'TODO(bootstrap)' "$dir/justfile" 2>/dev/null; then
   echo "Projeto ainda não inicializado a partir do modelo: sugira ao usuário rodar /bootstrap antes de implementar."
 fi
+# Worktrees de sessões antigas cujo trabalho já entrou na main (ver limpar-worktrees.sh).
+bash "$(dirname "$0")/limpar-worktrees.sh"
+
+if [ "$(git -C "$dir" rev-parse --path-format=absolute --git-dir 2>/dev/null)" = "$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ]; then
+  echo "Sessão no checkout principal: para alterar arquivos, crie uma worktree (EnterWorktree) e a branch nela; o hook guard-worktree recusa edições aqui."
+fi
 exit 0
