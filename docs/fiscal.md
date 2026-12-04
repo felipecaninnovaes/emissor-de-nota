@@ -68,6 +68,7 @@ Implementação própria em `crates/nfse-xml/src/assinatura.rs` e `c14n.rs`, con
     - ajustes da base: tipos 01 a 03 só com as NBS 1.1002.10.00 e 1.1002.20.00, tipo 04 só com a 1.1002.10.00, e o tipo 99 com descrição.
   - **Valor da nota 99.03:** o valor digitado na emissão é o total da operação (`vTotOper`). A nota leva a parte do locador: `vServ`, `vDescIncond` e `vDescCond` são a copropriedade × o total e × os descontos totais (`vDescIncondTot`, `vDescCondTot`), arredondados no centavo, meio para cima (33,33% de 1.000,00 = 333,30). As retenções, `{valor}` e `{valor_liquido}` usam essa parte; o líquido desconta os dois descontos (`montar_dps`).
   - **Pedido:** imóvel ou bens móveis num serviço sem o grupo IBS/CBS são recusados por `Emissor::validar`, porque não teriam onde ir na DPS.
+  - **Origem:** a nota de locação só sai pela tela Emitir. Recorrência, lote do mês, planilha e e-mail com serviço 99.03 ou 99.04 são recusados por `Emissor::validar` (pela `Origem` do pedido), só naquele item; os demais seguem.
   - **99.04:** exige de 1 a 1.000 bens móveis (NCM de 8 dígitos, descrição de até 150 caracteres, quantidade de 1 a 999).
   - **Outros subitens:** imóvel ou bens móveis são recusados.
   - **XML:** os grupos `imovel` e `bensMoveis` vão em `IBSCBS`, depois de `tpEnteGov` e antes de `valores`, na ordem do XSD `v1.01-prodrest-20261124`.

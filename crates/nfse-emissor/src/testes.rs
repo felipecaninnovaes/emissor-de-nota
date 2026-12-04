@@ -3680,3 +3680,73 @@ async fn imovel_de_outra_empresa_recusado() {
     }
     assert!(c.sefin.recebidos().is_empty());
 }
+
+/// Id do serviço de honorários (171901) do [`cenario`], que o [`cenario_locacao`] troca no pedido.
+async fn servico_honorarios(c: &Cenario) -> i64 {
+    let servicos = c.emissor.banco().servicos(c.pedido.empresa_id).await.unwrap();
+    servicos
+        .iter()
+        .find(|s| s.codigo_trib_nac == "171901")
+        .and_then(|s| s.id)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn recorrencia_de_locacao_recusada() {
+    // CA18 (R13): a recorrência de aluguel é recusada no lote e na emissão; a de honorários sai.
+    let mut c = cenario_locacao(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    c.pedido.imovel = None;
+    let aluguel = recorrencia_do_cenario(&c).await;
+    let setembro = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    // O lote do mês (`listar_recorrencias`) confere o pedido da recorrência por `validar`.
+    let mut pedido = c.pedido.clone();
+    pedido.origem = Origem::Recorrencia(aluguel);
+    pedido.mes_referencia = Some(setembro);
+    let erros = c.emissor.validar(&pedido).await.unwrap().erros();
+    assert!(erros.iter().any(|e| e.contains("só sai pela tela Emitir")), "{erros:?}");
+
+    let erro = c.emissor.emitir_recorrencia(aluguel, setembro).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("só sai pela tela Emitir")),
+        "{erro:?}"
+    );
+
+    c.pedido.servico_id = servico_honorarios(&c).await;
+    let honorarios = recorrencia_do_cenario(&c).await;
+    assert!(matches!(
+        c.emissor.emitir_recorrencia(honorarios, setembro).await.unwrap(),
+        ResultadoEmissao::Autorizada { .. }
+    ));
+    assert_eq!(c.sefin.recebidos().len(), 1);
+}
+
+#[tokio::test]
+async fn planilha_com_locacao_recusa_so_a_linha() {
+    // CA18 (R13): a linha de aluguel é recusada na prévia e na emissão; a de honorários sai.
+    let c = cenario_locacao(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let csv = "Tomador;Valor;Servico\r\n\
+               12.ABC.345/01DE-35;3000,00;990301\r\n\
+               12.ABC.345/01DE-35;150,00;171901\r\n";
+    let linhas = crate::planilha::ler("alugueis.csv", csv.as_bytes()).unwrap();
+    let setembro = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    let itens = importacao::resolver(c.emissor.banco(), &linhas, Some(c.pedido.empresa_id), setembro)
+        .await
+        .unwrap();
+    let erros = c.emissor.validar_importado(&itens[0]).await.unwrap();
+    assert!(erros.iter().any(|e| e.contains("só sai pela tela Emitir")), "{erros:?}");
+    assert_eq!(
+        c.emissor.validar_importado(&itens[1]).await.unwrap(),
+        Vec::<String>::new()
+    );
+
+    let erro = c.emissor.emitir_importado(&itens[0], None).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("só sai pela tela Emitir")),
+        "{erro:?}"
+    );
+    assert!(matches!(
+        c.emissor.emitir_importado(&itens[1], None).await.unwrap(),
+        ResultadoEmissao::Autorizada { .. }
+    ));
+    assert_eq!(c.sefin.recebidos().len(), 1);
+}

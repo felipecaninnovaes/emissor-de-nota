@@ -396,6 +396,12 @@ impl<C: Conector> Emissor<C> {
         if servico.empresa_id != empresa.id {
             regras.push("o serviço escolhido é de outra empresa".to_owned());
         }
+        // Recorrência, lote e planilha (ou e-mail) não levam imóvel nem bens móveis (spec 0007, R13).
+        if !matches!(pedido.origem, Origem::Manual)
+            && nfse_core::locacao::tipo_de_locacao(&servico.codigo_trib_nac).is_some()
+        {
+            regras.push("a nota de locação (subitens 99.03 e 99.04), por enquanto, só sai pela tela Emitir".to_owned());
+        }
         // A cópia do imóvel leva o id do cadastro de onde saiu (ADR 0019); ele tem de ser da empresa.
         if let Some(id) = pedido.imovel.as_ref().and_then(|i| i.id_cadastro) {
             match self.banco.imovel(id).await {
