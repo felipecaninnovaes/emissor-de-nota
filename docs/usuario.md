@@ -22,6 +22,7 @@ O menu lateral tem nove telas: Emitir nota, Notas emitidas, Lote do mês, Import
    - **Empresa já cadastrada:** os dados cadastrais, serviços, tomadores e recorrências são atualizados, sem duplicar. Ambiente, série, numeração, certificado e notas não mudam.
    - **Duas máquinas emitindo pela mesma empresa:** cada uma deve usar uma série própria.
    - **Mover todas as empresas com o histórico:** use o backup do banco (Configurações).
+6. **Imóveis** (para a nota de locação, subitem 99.03): **Novo imóvel** pede a descrição, o município do imóvel (nome ou código IBGE), a **Copropriedade do locador** (a parte da empresa, 100% por padrão), um **Inquilino padrão** opcional, entre os tomadores da empresa, e de 1 a 99 unidades. Cada unidade é identificada pelo **CIB** ou pelo **Endereço** (com CEP) e pode ter a inscrição imobiliária e os ajustes da base de cálculo incluídos no aluguel: 01 Tributos (IPTU etc.), 02 Emolumentos, 03 Condomínio, 04 Redutor social (só imóvel residencial) e 99 Outros, com descrição. Os ajustes do cadastro são sugeridos na emissão. O erro aparece junto do campo. A nota leva uma cópia do imóvel: mudar o cadastro não muda as notas já emitidas. Um imóvel com nota ainda sem resposta da Sefin não pode ser excluído.
 
 ## Emitir uma nota
 
@@ -33,6 +34,16 @@ O menu lateral tem nove telas: Emitir nota, Notas emitidas, Lote do mês, Import
    - **Sem resposta definitiva:** **Verificar agora** consulta a Sefin; nunca emita de novo antes. Nos primeiros minutos a Sefin pode ainda não mostrar a nota: tente de novo depois do horário indicado.
 
 Nota autorizada fica em `<pasta>/<EMPRESA - CNPJ>/<AAAA-MM>/` com XML e PDF.
+
+### Nota de locação
+
+Vale para os serviços dos subitens 99.03 (locação, cessão onerosa e arrendamento de bens imóveis) e 99.04 (locação de bens móveis), que só saem no leiaute NT 009. O serviço precisa do ISS de não incidência e do grupo IBS/CBS com NBS, indicador da operação e classificação tributária de uma combinação aceita pela Sefin; a revisão diz qual é aceita.
+
+- **99.03:** a tela mostra o bloco **Imóvel alugado**. Escolha o imóvel do cadastro (sem tomador escolhido, o inquilino padrão vira o tomador). As unidades vêm com os ajustes do cadastro, que podem ser mudados só nesta nota. Informe, se houver, o **Desconto incond. total**, o **Desconto cond. total** e o **Vencimento original**. O valor digitado é o total da operação (o aluguel do imóvel inteiro); a nota sai com a parte do locador, pela copropriedade, e a revisão mostra o total, a copropriedade e essa parte.
+- **99.04:** o bloco **Bens móveis alugados** pede de 1 a 1.000 bens, com NCM de 8 dígitos, descrição e quantidade.
+- A prévia em PDF e o DANFSe mostram o imóvel (município, copropriedade, unidades e ajustes) ou os bens nas Informações Complementares. No DANFSe, o ajuste da base calculado pela Sefin aparece em "Exclusões", no quadro do IBS/CBS.
+- **Copiar**, **Corrigir e emitir** e **Substituir nota** trazem o imóvel como foi na nota, mesmo que o cadastro tenha mudado depois.
+- Por enquanto, a nota de locação só sai por esta tela: recorrência, lote do mês, planilha e pedidos por e-mail recusam o serviço de locação.
 
 ### Variáveis na descrição
 
@@ -67,11 +78,11 @@ Filtro por mês, situação de cada nota, contagem e total. A ação principal d
 ## Recorrentes e lote do mês
 
 - **Recorrentes → Nova recorrência**: modelo de uma mensalidade (tomador, serviço, valor, descrição com variáveis). Se o serviço é de construção civil, o diálogo pede os dados da obra (CNO, CIB ou endereço), que vão em todas as notas da recorrência; recorrência de obra salva antes desta versão precisa ser editada para incluir a obra.
-- **Lote do mês**: lista as recorrências de todas as empresas; **Marcar pendentes** e **Emitir selecionadas**. Emite uma nota por recorrência e mês, mostra o andamento e não para o lote em caso de falha. Se a Sefin limitar as requisições (429), o lote espera e tenta mais uma vez.
+- **Lote do mês**: lista as recorrências de todas as empresas; **Marcar pendentes** e **Emitir selecionadas**. Emite uma nota por recorrência e mês, mostra o andamento e não para o lote em caso de falha. Se a Sefin limitar as requisições (429), o lote espera e tenta mais uma vez. Recorrência de serviço de locação (99.03 ou 99.04) aparece com erro e não é emitida: essa nota só sai pela tela Emitir.
 
 ## Importar planilha (convênios)
 
-Aceita XLSX, XLS, ODS e CSV, uma nota por linha; escolha o arquivo em **Escolher arquivo…** (o seletor do sistema) ou arraste-o do Explorador de Arquivos e solte na tela, que fica destacada enquanto o arquivo passa por cima. Soltar vale como escolher (inclusive para o **Ler de novo**); solte um arquivo só, de planilha ou de e-mail. Durante a emissão ou uma leitura, soltar só avisa "Espere terminar…". **Baixar modelo** dá o formato. **Ler de novo** refaz a leitura; **Marcar prontas** e **Emitir selecionadas** emitem. Reimportar a mesma planilha não repete notas já autorizadas. Se o tomador não existe, dá para cadastrá-lo direto da linha. CNPJ ou CPF digitado como número perde os zeros à esquerda; o sistema completa e, quando o número serve como CPF e como CNPJ, usa o que estiver cadastrado. Valor com mais de duas casas decimais é recusado (não é arredondado). Durante a emissão, o mês e o "Ler de novo" ficam travados.
+Aceita XLSX, XLS, ODS e CSV, uma nota por linha; escolha o arquivo em **Escolher arquivo…** (o seletor do sistema) ou arraste-o do Explorador de Arquivos e solte na tela, que fica destacada enquanto o arquivo passa por cima. Soltar vale como escolher (inclusive para o **Ler de novo**); solte um arquivo só, de planilha ou de e-mail. Durante a emissão ou uma leitura, soltar só avisa "Espere terminar…". **Baixar modelo** dá o formato. **Ler de novo** refaz a leitura; **Marcar prontas** e **Emitir selecionadas** emitem. Reimportar a mesma planilha não repete notas já autorizadas. Se o tomador não existe, dá para cadastrá-lo direto da linha. CNPJ ou CPF digitado como número perde os zeros à esquerda; o sistema completa e, quando o número serve como CPF e como CNPJ, usa o que estiver cadastrado. Valor com mais de duas casas decimais é recusado (não é arredondado). Linha de serviço de locação (99.03 ou 99.04) é recusada, só ela: essa nota só sai pela tela Emitir. Durante a emissão, o mês e o "Ler de novo" ficam travados.
 
 ### Pedidos por e-mail
 

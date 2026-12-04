@@ -62,6 +62,8 @@ Desde 1º/01/2026 todo município precisa operar no padrão nacional, mas pode e
 - **Pendente** — agendamento automático do lote.
 
 **Pós-emissão**
+- **Feito** — nota de locação da NT 009 (spec 0007): bens imóveis (99.03), com cadastro de imóveis, copropriedade, unidades e ajustes da base, e bens móveis (99.04), só pela tela Emitir.
+- **Pendente** — nota de locação por recorrência, lote do mês e planilha.
 - **Feito** — cancelamento com motivo e justificativa; substituição de nota autorizada; reconciliação das incertas.
 - **Pendente** — consulta dos demais eventos (o cancelamento já é conferido sob demanda) e sincronização periódica; download pelo ADN de notas emitidas fora do sistema; manifestação do tomador.
 

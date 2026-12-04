@@ -2,7 +2,7 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Tarefa com mudança visível para quem usa o app acrescenta a linha no `CHANGELOG.md` (`## Não publicado`) no mesmo commit.
 
-- [ ] **T1** — Plano, tarefas, spec (Q1, Q3, correlação) e ADR do cadastro de imóveis
+- [x] **T1** — Plano, tarefas, spec (Q1, Q3, correlação) e ADR do cadastro de imóveis
   - Requisitos: —
   - Arquivos: `docs/specs/0007-*/{spec,plan,tasks}.md`, `docs/decisoes/NNNN-cadastro-de-imoveis.md` (via `/adr`)
   - Teste: —
@@ -90,7 +90,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
   - Teste: `transferencia::testes::exporta_e_importa_imoveis` (CA20); um pacote sem `imoveis` continua importando
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T13** — Documentação final
+- [x] **T13** — Documentação final
   - Requisitos: —
   - Arquivos: `docs/fiscal.md`, o documento de uso das telas (lista no README), `docs/arquitetura.md` se o fluxo mudou, `CHANGELOG.md` (o que faltar)
   - Teste: —
@@ -115,3 +115,5 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova. Ta
 - T10: a regra ficou só em `Emissor::validar_com`, pela `Origem` do pedido (tudo que não é `Manual`), e não em `emitir_recorrencia`, `importacao.rs` nem `recorrencias.rs`: o lote do mês (`listar_recorrencias`), a prévia da planilha e do e-mail (`validar_importado`) e a emissão já passam por ela. A recusa entra em `regras`, que vêm antes da DPS inválida, então a mensagem da R13 é a que aparece na emissão. Os pedidos por e-mail também são recusados, pois usam a origem `Planilha`. O `docs/fiscal.md` ganhou a regra.
 - T11: o leiaute do DANFSe não tem quadro para a locação, então o imóvel e os bens móveis entram nas Informações Complementares (`locacao` e `unidade` em `dados.rs`), como a obra; com muitas unidades, o texto é cortado com reticências antes dos totais aproximados. O `vCalcAjusteBCLocImoveis` ocupa o campo "Exclusões" do IBS/CBS, que antes ficava sempre em traço. A inscrição da NT 009 sai em cada unidade; o caminho `imovel/inscImobFisc` do leiaute antigo continua no "Insc. Imob.:". Os testes são `previa_locacao_mostra_imovel_unidades_e_ajustes` (CA15), `previa_locacao_mostra_os_bens_moveis` e `danfse_locacao_le_o_ajuste_calculado_pela_sefin`. O CHANGELOG e o `docs/fiscal.md` ganharam a regra.
 - T12: `EmpresaExportada.imoveis` tem `#[serde(default)]`, como a `chave_pix`, e a versão do pacote continua 1. O inquilino vai pelo documento e só quando ainda é tomador da empresa, para estar entre os `tomadores` do pacote. Na importação, o imóvel de mesma descrição (pela `chave_nome`) é atualizado. Os imóveis são conferidos por `Imovel::validar` antes da transação, e o inquilino ausente do pacote derruba tudo, como na recorrência. Os testes são `exporta_e_importa_imoveis` (CA20, com reimportação e pacote antigo sem `imoveis`) e `importacao_de_imovel_invalido_nao_grava_nada`. Fora do plano, mudaram também a prévia da importação (`empresas.js`, contagem de imóveis), o `docs/arquitetura.md` e o `docs/usuario.md`. A ADR 0015, já aceita, não foi alterada.
+- T1: feita nos commits do plano e da ADR 0019 (`6666856`, `8e0e1be`); só a marcação ficou para a T13.
+- T13: o `docs/fiscal.md` já tinha ganhado as regras em cada tarefa. O `docs/usuario.md` ganhou a tela Imóveis (item 6 de Cadastros), a seção "Nota de locação" em Emitir e a recusa no lote e na planilha. O `docs/arquitetura.md` ganhou o `locacao` no `nfse-core`, os imóveis no `nfse-db` e o fluxo da nota de locação. O `docs/escopo.md` ganhou a locação como feita e a locação por recorrência e planilha como pendente. No CHANGELOG, saíram as frases "vem nas próximas etapas". O status da spec passa a "implementada" depois do `/review`.
