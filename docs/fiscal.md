@@ -18,7 +18,7 @@ Referência para quem mexe na emissão: o que a API Sefin Nacional / ADN exige e
 | --- | --- | --- |
 | Emitir | `POST /nfse` | feito |
 | Consultar NFS-e | `GET /nfse/{chaveAcesso}` | feito (reconciliação) |
-| Consultar DPS | `GET /dps/{id}` | feito (reconciliação e "Consultar na Sefin") |
+| Consultar DPS | `GET /dps/{id}` | feito (reconciliação e "Consultar na Sefin"); `{id}` só com os 42 números, sem o prefixo `DPS` (com ele, E2400) |
 | Registrar evento | `POST /nfse/{chave}/eventos` | feito para cancelamento (e101101) |
 | Consultar evento | `GET /nfse/{chave}/eventos/{tipo}/{nSeq}` | feito para cancelamento (101101, nº 1): "Conferir na Sefin" e "Conferir cancelamentos" em Notas emitidas, e no cancelamento recusado ou sem resposta. Rota confirmada em Produção Restrita (SefinNacional 1.6): responde `{"eventos": [{"chaveAcesso", "tipoEvento", "numeroPedidoRegistroEvento", ...}]}`; o XML vem em `arquivoXml`, codificado em base64 do gzip+base64 (diferente das outras respostas, que usam gzip+base64 simples). Diagnóstico: `nfse-poc consultar-eventos` |
 | Distribuição DF-e, parâmetros municipais | — | não implementado |

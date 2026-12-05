@@ -190,7 +190,7 @@ impl ClienteSefin {
     pub async fn consultar_dps(&self, id_dps: &str) -> Result<Option<String>, ErroSefin> {
         let resposta = self
             .http
-            .get(format!("{}/dps/{}", self.base, id_dps))
+            .get(format!("{}/dps/{}", self.base, id_na_consulta(id_dps)))
             .send()
             .await
             .map_err(classificar_consulta)?;
@@ -359,6 +359,12 @@ impl Sefin for ClienteSefin {
     async fn consultar_evento(&self, chave_acesso: &str, tipo: &str, seq: u32) -> Result<Option<String>, ErroSefin> {
         ClienteSefin::consultar_evento(self, chave_acesso, tipo, seq).await
     }
+}
+
+/// Id da DPS como `GET /dps/{id}` o aceita: só os 42 números, sem o prefixo "DPS" do `infDPS`.
+/// Com o prefixo, a Sefin recusa com E2400 (conferido na Produção Restrita em 05/12/2026).
+fn id_na_consulta(id_dps: &str) -> &str {
+    id_dps.strip_prefix("DPS").unwrap_or(id_dps)
 }
 
 /// Código da Sefin no 404 da consulta da DPS: "Não há NFS-e gerada para esta DPS".
@@ -588,7 +594,22 @@ mod testes {
     }
 
     #[test]
+    fn consulta_da_dps_usa_so_os_42_numeros() {
+        let id = "DPS351110221122233300018100001000000000000042";
+        assert_eq!(id_na_consulta(id), "351110221122233300018100001000000000000042");
+        assert_eq!(id_na_consulta(id).len(), 42);
+        assert_eq!(id_na_consulta(&id[3..]), &id[3..]);
+    }
+
+    #[test]
     fn so_o_404_da_sefin_prova_que_a_dps_nao_gerou_nota() {
+        // Corpo real do 404 da Produção Restrita (05/12/2026).
+        let real = r#"{"tipoAmbiente": 0, "dataHoraProcessamento": "2026-12-05T18:50:06.9992194-03:00",
+            "erro": {"codigo": "E2404", "descricao": "Não foi gerada uma NFS-e com o identificador de DPS informado"}}"#;
+        assert!(matches!(
+            resultado_consulta_dps(StatusCode::NOT_FOUND, real.into()),
+            Ok(None)
+        ));
         let da_sefin = r#"{"erro":{"Codigo":"E2404","Descricao":"Não há NFS-e gerada para esta DPS."}}"#;
         assert!(matches!(
             resultado_consulta_dps(StatusCode::NOT_FOUND, da_sefin.into()),

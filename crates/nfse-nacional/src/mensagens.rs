@@ -50,7 +50,9 @@ pub fn orientacao(codigo: &str) -> Option<&'static str> {
         "E1235" => {
             "A Sefin recusou a estrutura do XML da DPS (o texto mostra o elemento fora de lugar).              Costuma ser o leiaute da DPS: em Configurações → Leiaute da DPS, troque entre NT 009 e NT 004              para o ambiente da nota e emita de novo; se persistir, informe o suporte."
         }
-        "E2400" => "Identificador da DPS mal formado. Erro do emissor: informe o suporte.",
+        "E2400" => {
+            "Identificador da DPS mal formado. Se apareceu ao verificar uma DPS ou ao consultar a numeração, \n                    atualize o emissor; senão, informe o suporte."
+        }
         "E2404" => "Não há NFS-e gerada para esta DPS.",
         _ => return None,
     })

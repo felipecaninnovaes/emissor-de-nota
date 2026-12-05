@@ -4,6 +4,8 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Empresas → Numeração / IM → "Consultar na Sefin" e Verificar de DPS sem resposta: a consulta da DPS na Sefin era recusada com E2400 ("O ID da DPS deve conter 42 números"). Agora o emissor envia o identificador no formato que a Sefin aceita.
+
 ## 1.22.0
 
 Nota de locação de bens imóveis e móveis (subitens 99.03 e 99.04) com o cadastro de imóveis, prévia da nota em PDF antes da emissão, encerramento de envios sem resposta quando o certificado venceu e o indicador do destinatário no leiaute NT 009 exigido pelos esquemas da Sefin de 24/11/2026. Muda o esquema do banco: migração 0011 (tabela `imovel`) e a situação `encerrada` no CHECK da tabela `dps`, aplicada ao abrir o banco; uma versão anterior do aplicativo não lê um banco com DPS encerrada.
