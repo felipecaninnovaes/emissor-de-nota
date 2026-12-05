@@ -845,7 +845,7 @@ fn validar_unidades(v: &mut Validador, prefixo: &str, unidades: &[UnidadeImobili
                 (None, crate::locacao::TipoAjusteBc::Outros) => {
                     v.erro(&campo, "o ajuste do tipo 99 (outros) exige a descrição")
                 }
-                (Some(d), _) => v.texto(&format!("{campo}.descricao"), d, 1, 150),
+                (Some(d), _) => v.texto_xsd(&format!("{campo}.descricao"), d, 1, 150),
                 (None, _) => {}
             }
             v.valor15(&format!("{campo}.valor"), a.valor);
@@ -871,7 +871,7 @@ fn validar_bens_moveis(v: &mut Validador, bens: &[BemMovel]) {
     for (n, b) in bens.iter().enumerate() {
         let campo = |c: &str| format!("ibs_cbs.bens_moveis[{}].{c}", n + 1);
         v.digitos(&campo("ncm"), &b.ncm, 8, 8);
-        v.texto(&campo("descricao"), &b.descricao, 1, 150);
+        v.texto_xsd(&campo("descricao"), &b.descricao, 1, 150);
         if !(1..=999).contains(&b.quantidade) {
             v.erro(&campo("quantidade"), "deve ser de 1 a 999");
         }

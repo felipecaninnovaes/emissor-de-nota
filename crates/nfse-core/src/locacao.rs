@@ -29,7 +29,8 @@ pub fn tipo_de_locacao(codigo_tributacao_nacional: &str) -> Option<TipoLocacao> 
     if codigo_tributacao_nacional.len() != 6 {
         return None;
     }
-    match &codigo_tributacao_nacional[..4] {
+    // `get`: com caractere multibyte, o byte 4 pode cair no meio dele.
+    match codigo_tributacao_nacional.get(..4)? {
         "9903" => Some(TipoLocacao::Imovel),
         "9904" => Some(TipoLocacao::BensMoveis),
         _ => None,
@@ -508,6 +509,33 @@ mod testes {
         let mut zero = dps_bens_moveis();
         zero.ibs_cbs.as_mut().unwrap().bens_moveis[0].quantidade = 0;
         assert_eq!(erros_em(&zero, "ibs_cbs.bens_moveis[1].quantidade:").len(), 1);
+    }
+
+    /// `xNCMBemMovel` e `xTpAjusteBCLocImoveis` são `TSDesc150` (`TSString`): travessão e aspas
+    /// curvas seriam rejeitados pela Sefin depois de reservado o número.
+    #[test]
+    fn descricoes_da_locacao_seguem_o_tsstring() {
+        let mut bem = dps_bens_moveis();
+        bem.ibs_cbs.as_mut().unwrap().bens_moveis[0].descricao = "Cadeira — modelo X".into();
+        assert_eq!(erros_em(&bem, "ibs_cbs.bens_moveis[1].descricao:").len(), 1);
+
+        let mut ajuste = dps_aluguel();
+        imovel_de(&mut ajuste).unidades[0].ajustes = vec![AjusteBc {
+            tipo: TipoAjusteBc::Outros,
+            descricao: Some("Seguro “incêndio”".into()),
+            valor: Valor::parse("10").unwrap(),
+        }];
+        let erros = ajuste.validar();
+        assert!(erros.iter().any(|e| e.contains("ajustes[1].descricao:")), "{erros:?}");
+        // O cadastro do imóvel usa as mesmas regras.
+        let unidades = &imovel_de(&mut ajuste).unidades;
+        assert_eq!(crate::modelo::erros_das_unidades(unidades).len(), 1);
+    }
+
+    #[test]
+    fn codigo_com_caractere_multibyte_nao_derruba() {
+        assert_eq!(tipo_de_locacao("9éé9"), None);
+        assert_eq!(tipo_de_locacao("99é3"), None);
     }
 
     /// CA13 e CA22: combinações fora do anexo VIII, com o que é aceito na mensagem.

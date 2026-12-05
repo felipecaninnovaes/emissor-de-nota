@@ -35,7 +35,6 @@ fn endereco(x: &mut Xml, e: &EnderecoNacional) {
     x.fechar("end");
 }
 
-/// `indDest`: 1 quando o destinatário não é o tomador; 0 também quando a DPS não tem IBSCBS.
 /// `IBSCBS/imovel` (`TCRTCInfoImovel`) na ordem do XSD da NT 009.
 fn imovel(x: &mut Xml, im: &Imovel) {
     x.abrir("imovel");
@@ -80,6 +79,7 @@ fn imovel(x: &mut Xml, im: &Imovel) {
     x.fechar("imovel");
 }
 
+/// `indDest`: 1 quando o destinatário não é o tomador; 0 também quando a DPS não tem IBSCBS.
 fn indicador_destinatario(dps: &Dps) -> &'static str {
     match &dps.ibs_cbs {
         Some(i) if i.destinatario_diferente_do_tomador => "1",
