@@ -1,6 +1,6 @@
 # 0007 — Locação de bens imóveis e móveis (subitens 99.03 e 99.04)
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
 - **Data:** 2026-12-03
 - **ADRs relacionados:** [0005](../../decisoes/0005-xsd-de-producao-restrita.md) (XSD de Produção Restrita); [0012](../../decisoes/0012-retencoes-em-percentual.md) (retenções); [0019](../../decisoes/0019-cadastro-de-imoveis-e-copia-na-nota.md) (cadastro de imóveis e cópia do imóvel na nota)
@@ -128,3 +128,4 @@ Cada critério vira pelo menos um teste.
 | 2026-12-03 | Aprovada | Revisão do usuário |
 | 2026-12-03 | Q1 e Q3 resolvidas (CA6 = 333,30; R16 e CA21 novos); R8 passa a usar a tabela gerada da planilha do anexo VIII (CA22 novo) | Decisões do usuário no `/plan`; a planilha tem restrições que o resumo de Contexto não mostra |
 | 2026-12-03 | Corrigida a nota sobre o anexo VIII: 99.03.04 e 99.03.05 listam `cClassTrib` (200027); R8 confere sempre os quatro códigos | Leitura da planilha na T2 (a anterior desalinhava colunas vazias) |
+| 2026-12-05 | Implementada | Tarefas T1 a T13 concluídas; conferência no app e CI do PR validados pelo usuário. Desvios em [tasks.md](tasks.md): a recusa de R13 fica só em `Emissor::validar`, pela origem do pedido, e vale também para os pedidos por e-mail; a locação vai nas Informações Complementares do PDF, porque o DANFSe não tem quadro para ela, e o `vCalcAjusteBCLocImoveis` em "Exclusões" do IBS/CBS. Na revisão final, as descrições do bem móvel e do ajuste 99 passaram a ser conferidas como `TSString` |
