@@ -5,6 +5,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 ## Não publicado
 
 - Notas emitidas → Copiar, Corrigir e emitir e Substituir nota: a emissão abre com o serviço usado na nota. Antes, com dois serviços de mesmo código no cadastro (por exemplo, um com e outro sem retenção), vinha o primeiro da lista. Nas notas emitidas antes desta versão continua vindo um serviço com o mesmo código. Muda o esquema do banco: coluna `servico_id` na tabela `dps`, criada ao abrir o banco.
+- Emitir: ao trocar o serviço, a descrição mudada na tela (ou trazida da nota copiada) não é mais apagada sem aviso: o sistema pergunta se substitui pela do serviço novo ou mantém a atual.
 
 ## 1.22.1
 

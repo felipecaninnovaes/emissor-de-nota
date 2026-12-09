@@ -15,7 +15,7 @@ import {
   valorDigitado,
   vazio,
 } from "./util.js";
-import { ErroCampo, FORMATOS, atualizarContador, limparErros, mostrarErros, validarCampos } from "./formularios.js";
+import { ErroCampo, FORMATOS, atualizarContador, confirmar, limparErros, mostrarErros, validarCampos } from "./formularios.js";
 import { anunciar, descreverMunicipio, ligarBuscaTomador, ligarCampoMunicipio, mostrarTomadorEscolhido } from "./componentes.js";
 import { enviarEmailNota } from "./notas.js";
 import { editarRecorrencia } from "./recorrentes.js";
@@ -51,11 +51,13 @@ export function renderizarServicosEmitir() {
   atualizarPrimeirosPassos();
 }
 
-export function aplicarServico() {
+/** Preenche a tela com o serviço escolhido; com `manterDescricao`, a descrição digitada fica. */
+export function aplicarServico({ manterDescricao = false } = {}) {
   const s = estado.servicos.find((x) => x.id === Number($("#servico").value));
   mostrarLocacao(s);
   if (!s) return;
-  $("#descricao").value = descricaoAplicada = s.descricao;
+  if (manterDescricao) descricaoAplicada = null;
+  else $("#descricao").value = descricaoAplicada = s.descricao;
   atualizarContador($("#descricao"));
   if (s.valor_sugerido) $("#valor").value = moeda(s.valor_sugerido);
   $("#bloco-obra").hidden = !CODIGOS_COM_OBRA.includes(s.codigo_trib_nac);
@@ -113,7 +115,23 @@ $("#lista-passos").addEventListener("click", (ev) => {
   if (b) PASSOS[Number(b.dataset.passo)].fazer();
 });
 
-$("#servico").addEventListener("change", aplicarServico);
+/**
+ * Troca de serviço na tela: a descrição que o operador escreveu (ou que veio da nota copiada) só é
+ * substituída pela do serviço novo se ele confirmar. A do modelo do serviço anterior, sem mudança,
+ * é trocada direto.
+ */
+$("#servico").addEventListener("change", async () => {
+  const atual = $("#descricao").value;
+  const novo = estado.servicos.find((x) => x.id === Number($("#servico").value));
+  const perderia = atual.trim() && atual !== descricaoAplicada && novo && atual !== novo.descricao;
+  const manterDescricao =
+    perderia &&
+    !(await confirmar(`Substituir a descrição da nota pela do serviço "${novo.nome}"?`, {
+      ok: "Substituir",
+      cancelar: "Manter a descrição atual",
+    }));
+  aplicarServico({ manterDescricao });
+});
 
 // ---- dados da obra (construção civil): mesma lista do nfse-core (regra E0370 da Sefin)
 
