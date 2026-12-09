@@ -843,6 +843,45 @@ async fn copiar_vale_para_autorizada_e_nao_para_rejeitada() {
     ));
 }
 
+/// Dois serviços com o mesmo código e NBS (um com e outro sem retenção, por exemplo): copiar e
+/// refazer trazem o usado na nota, e não o primeiro do cadastro com o mesmo código.
+#[tokio::test]
+async fn copiar_traz_o_servico_usado_entre_os_de_mesmo_codigo() {
+    let c = cenario(vec![
+        Resposta::Emitir(Ok(nfse_autorizada())),
+        Resposta::Emitir(Err(rejeicao("E0120"))),
+    ])
+    .await;
+    let banco = c.emissor.banco();
+    let mut outro = banco.servico(c.pedido.servico_id).await.unwrap();
+    outro.id = None;
+    outro.nome = "Assessoria (sem retenção)".into(); // vem antes na lista, que é por nome
+    let outro_id = banco.salvar_servico(&outro).await.unwrap();
+
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    let copia = c.emissor.dados_para_copiar(nfse.dps_id).await.unwrap();
+    assert_eq!(copia.servico_id, Some(c.pedido.servico_id));
+
+    let mut pedido = c.pedido.clone();
+    pedido.servico_id = outro_id;
+    let ErroEmissao::Rejeitada {
+        dps_id: Some(rejeitada),
+        ..
+    } = c.emissor.emitir(&pedido).await.unwrap_err()
+    else {
+        panic!()
+    };
+    let refazer = c.emissor.dados_para_refazer(rejeitada).await.unwrap();
+    assert_eq!(refazer.servico_id, Some(outro_id));
+
+    // Serviço usado excluído do cadastro: volta a escolher pelo código.
+    banco.desativar_servico(outro_id).await.unwrap();
+    let refazer = c.emissor.dados_para_refazer(rejeitada).await.unwrap();
+    assert_eq!(refazer.servico_id, Some(c.pedido.servico_id));
+}
+
 /// Serviço prestado fora do município da empresa: `cLocPrestacao` leva o município escolhido, e
 /// copiar a nota o traz de volta (a nota no município da empresa não traz nada).
 #[tokio::test]

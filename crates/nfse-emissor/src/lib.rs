@@ -551,6 +551,9 @@ impl<C: Conector> Emissor<C> {
         let preparo = async {
             let (xml, id) = nfse_xml::gerar_dps(&modelo)?;
             let assinado = assinar_em_thread(xml, id.as_str().to_owned(), cert.clone()).await?;
+            self.banco
+                .registrar_servico_da_dps(reserva.id, pedido.servico_id)
+                .await?;
             self.banco.registrar_envio(reserva.id, &modelo, &assinado).await?;
             Ok::<_, ErroEmissao>(assinado)
         };

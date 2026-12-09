@@ -12,7 +12,24 @@ pub(crate) async fn aplicar(pool: &SqlitePool) -> Resultado<()> {
     dps_enviado_em(pool).await?;
     dps_resposta_sefin(pool).await?;
     dps_chave_recebida(pool).await?;
-    dps_situacao_encerrada(pool).await
+    dps_situacao_encerrada(pool).await?;
+    dps_servico_id(pool).await
+}
+
+/// Coluna `dps.servico_id` (serviço do cadastro usado na emissão, para copiar e refazer a nota com o
+/// mesmo serviço). Depois de [`dps_situacao_encerrada`], que recria a tabela sem ela. Sem chave
+/// estrangeira: o serviço pode ser excluído junto com a empresa sem nota.
+async fn dps_servico_id(pool: &SqlitePool) -> Resultado<()> {
+    let tem_coluna = sqlx::query("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'servico_id'")
+        .fetch_optional(pool)
+        .await?
+        .is_some();
+    if !tem_coluna {
+        sqlx::query("ALTER TABLE dps ADD COLUMN servico_id INTEGER")
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Situação `encerrada` no CHECK de `dps` (ADR 0020). Recria a tabela por último, com as colunas
@@ -317,6 +334,7 @@ mod testes {
         let tem = |sql: &'static str| async move { sqlx::query(sql).fetch_optional(pool).await.unwrap().is_some() };
         assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'enviado_em'").await);
         assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'chave_recebida'").await);
+        assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'servico_id'").await);
         assert!(tem("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'dps_empresa_id'").await);
     }
 }

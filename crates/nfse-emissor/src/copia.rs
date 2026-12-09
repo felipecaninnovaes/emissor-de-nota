@@ -17,7 +17,8 @@ pub struct Refazer {
     pub empresa_id: i64,
     /// `None` se não havia tomador ou se ele não está mais vinculado à empresa.
     pub tomador: Option<TomadorVinculado>,
-    /// Serviço do cadastro com o mesmo código (e NBS, se houver mais de um); o operador confere.
+    /// Serviço usado na nota, se ainda está no cadastro; na nota emitida antes de o emissor guardá-lo,
+    /// um serviço com o mesmo código (e NBS, se houver mais de um). O operador confere.
     pub servico_id: Option<i64>,
     /// Valor digitado na emissão: na nota 99.03, o total da operação (`vTotOper`), não a parte do
     /// locador que foi no `vServ`.
@@ -92,18 +93,15 @@ impl<C: Conector> Emissor<C> {
             }
         }
 
+        let servicos = self.banco.servicos(empresa_id).await?;
+        let usado = self.banco.servico_da_dps(dps_id).await?;
         let codigo = &modelo.servico.codigo_tributacao_nacional;
-        let candidatos: Vec<Servico> = self
-            .banco
-            .servicos(empresa_id)
-            .await?
-            .into_iter()
-            .filter(|s| &s.codigo_trib_nac == codigo)
-            .collect();
-        let servico_id = candidatos
+        let candidatos: Vec<&Servico> = servicos.iter().filter(|s| &s.codigo_trib_nac == codigo).collect();
+        let servico_id = servicos
             .iter()
-            .find(|s| s.nbs == modelo.servico.nbs)
-            .or(candidatos.first())
+            .find(|s| usado.is_some() && s.id == usado)
+            .or_else(|| candidatos.iter().find(|s| s.nbs == modelo.servico.nbs).copied())
+            .or(candidatos.first().copied())
             .and_then(|s| s.id);
 
         let local_prestacao = Some(modelo.servico.municipio_prestacao).filter(|m| *m != modelo.municipio_emissor);

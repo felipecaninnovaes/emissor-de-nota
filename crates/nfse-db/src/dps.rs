@@ -419,6 +419,27 @@ impl Banco {
         Ok(())
     }
 
+    /// Guarda o serviço do cadastro usado na DPS, para copiar ou refazer a nota com o mesmo serviço
+    /// (vários serviços podem ter o mesmo código, como um com e outro sem retenção).
+    pub async fn registrar_servico_da_dps(&self, dps_id: i64, servico_id: i64) -> Resultado<()> {
+        sqlx::query("UPDATE dps SET servico_id = ? WHERE id = ?")
+            .bind(servico_id)
+            .bind(dps_id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
+    }
+
+    /// Serviço do cadastro usado na DPS; `None` na DPS emitida antes de o emissor guardá-lo.
+    pub async fn servico_da_dps(&self, dps_id: i64) -> Resultado<Option<i64>> {
+        Ok(sqlx::query("SELECT servico_id FROM dps WHERE id = ?")
+            .bind(dps_id)
+            .fetch_optional(self.pool())
+            .await?
+            .ok_or(ErroBanco::NaoEncontrado("DPS"))?
+            .get(0))
+    }
+
     pub async fn registrar_rejeicao(&self, dps_id: i64, erro: &str) -> Resultado<()> {
         self.mudar_situacao(
             dps_id,
