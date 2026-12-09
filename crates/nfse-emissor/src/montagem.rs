@@ -15,7 +15,7 @@ use crate::{PedidoEmissao, ReterNota, VERSAO_APLICATIVO};
 const PAGAMENTO_POSTERIOR: u8 = 1;
 
 /// Tributação da nota: tira do serviço as retenções que só valem para tomador que retém e, para
-/// estado ou município, as que ele não faz (CSLL, PIS e COFINS).
+/// estado ou município, as que ele não faz (CSLL, PIS e COFINS); alíquota do ISS 0% vira sem alíquota.
 pub fn tributacao_da_nota(
     servico: &Servico,
     tomador: Option<&TomadorVinculado>,
@@ -44,6 +44,11 @@ pub fn tributacao_da_nota(
     }
     if !t.aplicar_retencao_iss.vale(iss) {
         t.issqn.retencao = nfse_core::modelo::RetencaoIssqn::NaoRetido;
+    }
+    // Alíquota 0% no serviço quer dizer "sem alíquota" (o ISS tem mínimo de 2%): `pAliq` zerado na
+    // DPS do Simples sem retenção é recusado pela Sefin.
+    if t.issqn.aliquota.is_some_and(|a| a.centesimos() == 0) {
+        t.issqn.aliquota = None;
     }
     t
 }

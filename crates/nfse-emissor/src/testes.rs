@@ -882,6 +882,22 @@ async fn copiar_traz_o_servico_usado_entre_os_de_mesmo_codigo() {
     assert_eq!(refazer.servico_id, Some(c.pedido.servico_id));
 }
 
+/// Alíquota do ISS 0% no serviço do Simples (sem retenção) não vai na DPS como `pAliq` zerado: a
+/// Sefin recusa a alíquota informada e o operador não tem como saber que 0% não é "sem alíquota".
+#[tokio::test]
+async fn aliquota_iss_zero_nao_vai_na_dps() {
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let banco = c.emissor.banco();
+    let mut servico = banco.servico(c.pedido.servico_id).await.unwrap();
+    servico.tributacao.issqn.aliquota = Some(Percentual::parse("0").unwrap());
+    banco.salvar_servico(&servico).await.unwrap();
+
+    c.emissor.emitir(&c.pedido).await.unwrap();
+    let xml = &c.sefin.recebidos()[0];
+    assert!(!xml.contains("<pAliq>"), "{xml}");
+    assert!(xml.contains("<tpRetISSQN>1</tpRetISSQN>"));
+}
+
 /// Serviço prestado fora do município da empresa: `cLocPrestacao` leva o município escolhido, e
 /// copiar a nota o traz de volta (a nota no município da empresa não traz nada).
 #[tokio::test]
