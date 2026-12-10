@@ -16,8 +16,9 @@ on:
     paths: [Cargo.lock]
   workflow_dispatch:
 
+# Só leitura no workflow; a escrita (criar a Release) fica no job que publica.
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -79,7 +80,11 @@ jobs:
           key: ${{ matrix.chave }}
       # Versão exata (a mesma do devbox.json): este job roda com a chave que assina as atualizações,
       # e um `^2` executaria qualquer binário 2.x publicado depois.
+      # Com o token, o binstall consulta a API do GitHub autenticado. Sem ele, as máquinas do
+      # macOS (IPs compartilhados) estouram o limite anônimo, levam 403 e compilam o tauri-cli do zero.
       - name: Instalar tauri-cli
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: cargo binstall tauri-cli@2.12.4 --no-confirm --locked
 
       - name: Dependências do Linux (WebKitGTK)
@@ -141,6 +146,8 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
