@@ -24,7 +24,7 @@ pub async fn obter_diagnostico(estado: State<'_, Estado>, app: tauri::AppHandle)
     let pasta_logs = registro::pasta_logs(&estado.dados);
     let detalhado = registro::detalhado(&estado.dados);
     let mut t = String::new();
-    t.push_str(&format!("Emissor NFS-e {}\n", app.package_info().version));
+    t.push_str(&format!("FCN Emissor NFS-e {}\n", app.package_info().version));
     t.push_str(&format!(
         "Sistema: {} {}\n",
         std::env::consts::OS,

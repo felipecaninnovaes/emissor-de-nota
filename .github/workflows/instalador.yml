@@ -115,7 +115,7 @@ jobs:
           versao=$(grep -m1 '^version = ' crates/app/Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           mkdir -p publicar
           pacote=$(ls ${{ matrix.atualizador }} | head -n1)
-          nome="Emissor-NFS-e_${versao}_${{ matrix.arch }}"
+          nome="FCN-Emissor-NFS-e_${versao}_${{ matrix.arch }}"
           case "$pacote" in
             *.app.tar.gz) final="$nome.app.tar.gz" ;;
             *) final="$nome.${pacote##*.}" ;;

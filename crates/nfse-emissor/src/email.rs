@@ -190,10 +190,10 @@ pub fn mensagem_teste(cfg: &ConfigSmtp, para: &str) -> Result<Message, String> {
             cfg.nome_remetente.as_deref().filter(|n| !n.trim().is_empty()),
         )?)
         .to(caixa(para, None)?)
-        .subject("Teste do emissor de NFS-e")
+        .subject("Teste do FCN Emissor NFS-e")
         .message_id(Some(novo_message_id(&cfg.remetente)))
         .singlepart(SinglePart::plain(
-            "Se você recebeu esta mensagem, o envio de e-mail do emissor de NFS-e está funcionando.".to_owned(),
+            "Se você recebeu esta mensagem, o envio de e-mail do FCN Emissor NFS-e está funcionando.".to_owned(),
         ))
         .map_err(|e| format!("não foi possível montar o e-mail: {e}"))
 }

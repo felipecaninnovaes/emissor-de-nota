@@ -27,7 +27,7 @@ import "./js/atualizacao.js";
 invoke("versao_app")
   .then((v) => {
     $("#versao-app").textContent = v;
-    $("#codigo-fonte-versao").textContent = `https://github.com/felipecaninnovaes/emissor-de-nota/tree/v${v}`;
+    $("#codigo-fonte-versao").textContent = `https://github.com/felipecaninnovaes/fcn-emissor-nfse/tree/v${v}`;
   })
   .catch(() => {});
 

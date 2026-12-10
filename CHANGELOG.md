@@ -4,6 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- O aplicativo passa a se chamar FCN Emissor NFS-e: janela, tela da senha, menu, instalador (`FCN-Emissor-NFS-e_<versão>_...`), e-mail de teste e diagnóstico. O repositório passa a ser `felipecaninnovaes/fcn-emissor-nfse`, e o atualizador procura as versões novas nele. A instalação atualiza a anterior no lugar e continua usando a mesma pasta de dados e o mesmo banco.
 - Notas emitidas → Copiar, Corrigir e emitir e Substituir nota: a emissão abre com o serviço usado na nota. Antes, com dois serviços de mesmo código no cadastro (por exemplo, um com e outro sem retenção), vinha o primeiro da lista. Nas notas emitidas antes desta versão continua vindo um serviço com o mesmo código. Muda o esquema do banco: coluna `servico_id` na tabela `dps`, criada ao abrir o banco.
 - Emitir: ao trocar o serviço, a descrição mudada na tela (ou trazida da nota copiada) não é mais apagada sem aviso: o sistema pergunta se substitui pela do serviço novo ou mantém a atual.
 - Serviços: Alíquota ISS 0% vale como "sem alíquota". Antes, no Simples Nacional sem retenção, a nota ia com a alíquota zerada e a Sefin a recusava; o campo explica que pode ficar em branco.
