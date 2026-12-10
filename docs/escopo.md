@@ -1,6 +1,6 @@
 # Escopo e roadmap
 
-O que o Emissor de NFS-e cobre, o que ficou fora e o que falta fazer. Para o dono do produto e para quem decide o que entra a seguir. Como o sistema funciona por dentro está em [arquitetura.md](arquitetura.md); as regras da Sefin, em [fiscal.md](fiscal.md); as decisões, em [decisoes/](decisoes/).
+O que o FCN Emissor NFS-e cobre, o que ficou fora e o que falta fazer. Para o dono do produto e para quem decide o que entra a seguir. Como o sistema funciona por dentro está em [arquitetura.md](arquitetura.md); as regras da Sefin, em [fiscal.md](fiscal.md); as decisões, em [decisoes/](decisoes/).
 
 Legenda: **Feito** · **Pendente** · **Fora do escopo**.
 

@@ -5,7 +5,7 @@ edition = "2024"
 license = "AGPL-3.0-only"
 rust-version = "1.88"
 publish = false
-description = "Servidor do backup na nuvem do Emissor NFS-e: painel do administrador e API do aplicativo"
+description = "Servidor do backup na nuvem do FCN Emissor NFS-e: painel do administrador e API do aplicativo"
 
 # Projeto separado do aplicativo: não entra no build nem no CI do Windows (ADR 0017).
 [workspace]

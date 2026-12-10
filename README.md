@@ -1,4 +1,4 @@
-# Emissor de NFS-e
+# FCN Emissor NFS-e
 
 Emissor desktop de NFS-e Padrão Nacional (API Sefin Nacional / ADN) para quem emite notas de uma ou de várias empresas, cada uma com seu certificado A1. Feito em Rust com Tauri 2.
 
@@ -11,13 +11,13 @@ O código é público, sob a licença AGPL-3.0.
 
 ## Instalação
 
-Baixe o instalador da plataforma em [Releases](https://github.com/felipecaninnovaes/emissor-de-nota/releases):
+Baixe o instalador da plataforma em [Releases](https://github.com/felipecaninnovaes/fcn-emissor-nfse/releases):
 
 | Sistema | Arquivo |
 | --- | --- |
-| Windows | `Emissor-NFS-e_<versão>_x64_pt-BR.msi` |
-| macOS (Apple Silicon / Intel) | `Emissor-NFS-e_<versão>_aarch64.dmg` / `..._x64.dmg` (ainda sem assinatura da Apple) |
-| Linux | `Emissor-NFS-e_<versão>_amd64.AppImage` (atualiza-se sozinho) ou `..._amd64.deb` |
+| Windows | `FCN-Emissor-NFS-e_<versão>_x64_pt-BR.msi` |
+| macOS (Apple Silicon / Intel) | `FCN-Emissor-NFS-e_<versão>_aarch64.dmg` / `..._x64.dmg` (ainda sem assinatura da Apple) |
+| Linux | `FCN-Emissor-NFS-e_<versão>_amd64.AppImage` (atualiza-se sozinho) ou `..._amd64.deb` |
 
 Na primeira abertura, crie a senha mestra (ela não pode ser recuperada). O uso está em [docs/usuario.md](docs/usuario.md).
 
@@ -26,8 +26,8 @@ Na primeira abertura, crie a senha mestra (ela não pode ser recuperada). O uso 
 No Linux e no macOS, o [Devbox](https://www.jetify.com/devbox) fornece a toolchain do Rust e as bibliotecas nativas. Pré-requisitos: [Nix](https://nixos.org/download), Devbox, [direnv](https://direnv.net) e Docker (o Postgres dos testes do servidor do backup na nuvem).
 
 ```bash
-git clone https://github.com/felipecaninnovaes/emissor-de-nota.git
-cd emissor-de-nota
+git clone https://github.com/felipecaninnovaes/fcn-emissor-nfse.git
+cd fcn-emissor-nfse
 direnv allow
 devbox run setup
 devbox run up

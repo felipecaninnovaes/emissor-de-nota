@@ -40,7 +40,7 @@ Tabela `configuracao` (chave → valor), lida e gravada por `Banco::configuracao
 
 - `identifier`: `br.emissor-nfse.app`; janela mínima 960 × 560, inicial 1280 × 820.
 - `bundle.targets`: `["msi"]`, WiX em `pt-BR`; instalação do WebView2 por `downloadBootstrapper`.
-- `plugins.updater`: chave pública (`pubkey`), endpoint `https://github.com/felipecaninnovaes/emissor-de-nota/releases/latest/download/latest.json` e `installMode: passive`.
+- `plugins.updater`: chave pública (`pubkey`), endpoint `https://github.com/felipecaninnovaes/fcn-emissor-nfse/releases/latest/download/latest.json` e `installMode: passive`.
 - `tauri.release.conf.json`: acrescenta `createUpdaterArtifacts` (gera a assinatura); usado só no build de release.
 - `security.csp`: `default-src 'self'` (sem rede a partir da interface; as consultas externas saem do lado Rust).
 

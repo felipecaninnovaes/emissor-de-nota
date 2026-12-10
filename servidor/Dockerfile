@@ -18,7 +18,7 @@ USER nuvem
 ENV ENDERECO=0.0.0.0:8080
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["emissor-nuvem", "saude"]
-LABEL org.opencontainers.image.source="https://github.com/felipecaninnovaes/emissor-de-nota" \
-      org.opencontainers.image.description="Painel e API do backup na nuvem do Emissor NFS-e" \
+LABEL org.opencontainers.image.source="https://github.com/felipecaninnovaes/fcn-emissor-nfse" \
+      org.opencontainers.image.description="Painel e API do backup na nuvem do FCN Emissor NFS-e" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 CMD ["emissor-nuvem"]

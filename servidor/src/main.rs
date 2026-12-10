@@ -1,4 +1,4 @@
-//! Servidor do backup na nuvem do Emissor NFS-e (ADR 0017): painel do administrador e API do aplicativo.
+//! Servidor do backup na nuvem do FCN Emissor NFS-e (ADR 0017): painel do administrador e API do aplicativo.
 //! O aplicativo envia o backup `.nfbk`, já cifrado com a senha mestra; o servidor só guarda o arquivo.
 
 mod api;

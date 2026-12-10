@@ -1,4 +1,4 @@
-# Backup na nuvem do Emissor NFS-e: painel + Postgres + S3 (versitygw). Ver docs/nuvem.md.
+# Backup na nuvem do FCN Emissor NFS-e: painel + Postgres + S3 (versitygw). Ver docs/nuvem.md.
 # 1. Copie .env.exemplo para .env e preencha.  2. docker compose up -d
 #    Sem proxy reverso com HTTPS na VPS: docker compose --profile https up -d (Caddy, certificado automático).
 # Os dados ficam em ./dados (Postgres e os arquivos dos backups): é essa pasta que o backup da VPS precisa levar.

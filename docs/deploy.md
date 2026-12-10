@@ -40,10 +40,10 @@ O workflow **Instalador** (`.github/workflows/instalador.yml`) roda ao receber u
 
 | Plataforma (`latest.json`) | Baixado pelo atualizador | Instalação manual |
 |---|---|---|
-| `windows-x86_64` | `Emissor-NFS-e_<v>_x64_pt-BR.msi` | o mesmo MSI |
-| `darwin-aarch64` | `Emissor-NFS-e_<v>_aarch64.app.tar.gz` | `..._aarch64.dmg` |
-| `darwin-x86_64` | `Emissor-NFS-e_<v>_x64.app.tar.gz` | `..._x64.dmg` |
-| `linux-x86_64` | `Emissor-NFS-e_<v>_amd64.AppImage` | o AppImage ou `..._amd64.deb` |
+| `windows-x86_64` | `FCN-Emissor-NFS-e_<v>_x64_pt-BR.msi` | o mesmo MSI |
+| `darwin-aarch64` | `FCN-Emissor-NFS-e_<v>_aarch64.app.tar.gz` | `..._aarch64.dmg` |
+| `darwin-x86_64` | `FCN-Emissor-NFS-e_<v>_x64.app.tar.gz` | `..._x64.dmg` |
+| `linux-x86_64` | `FCN-Emissor-NFS-e_<v>_amd64.AppImage` | o AppImage ou `..._amd64.deb` |
 
 ## Atualização automática
 

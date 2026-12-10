@@ -1,4 +1,4 @@
-# Emissor de NFS-e
+# FCN Emissor NFS-e
 
 Emissor desktop de NFS-e do Padrão Nacional (Sefin Nacional), em Rust/Tauri, para escritórios que emitem notas de serviço para várias empresas. Não é ERP nem emite NF-e/NFC-e; o servidor em `servidor/` só guarda backups cifrados.
 
