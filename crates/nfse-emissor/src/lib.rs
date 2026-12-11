@@ -186,7 +186,8 @@ pub enum Origem {
     },
 }
 
-fn mensagem_rejeicao(erros: &[MensagemSefin]) -> String {
+/// O texto da rejeição, com a orientação de cada código conhecido. A da E0718 depende de quem assinou.
+fn mensagem_rejeicao(erros: &[MensagemSefin], assinante: certificado::Assinante) -> String {
     erros
         .iter()
         .map(|e| {
@@ -195,7 +196,11 @@ fn mensagem_rejeicao(erros: &[MensagemSefin]) -> String {
             if let Some(c) = e.complemento.as_deref().filter(|c| !c.trim().is_empty()) {
                 m.push_str(&format!(" ({})", c.trim()));
             }
-            if let Some(o) = nfse_nacional::mensagens::orientacao(codigo) {
+            let orientacao = match codigo {
+                "E0718" => Some(assinante.orientacao_e0718()),
+                _ => nfse_nacional::mensagens::orientacao(codigo),
+            };
+            if let Some(o) = orientacao {
                 m.push_str(&format!(" → {o}"));
             }
             m
@@ -328,11 +333,12 @@ impl<C: Conector> Emissor<C> {
         &self,
         empresa: &Empresa,
         ambiente: Ambiente,
-    ) -> Result<(std::sync::Arc<CertificadoA1>, C::S), ErroEmissao> {
+    ) -> Result<(std::sync::Arc<CertificadoA1>, C::S, certificado::Assinante), ErroEmissao> {
         // O único ponto que escolhe entre o certificado próprio e o do escritório (spec 0005, R4).
-        let (cert, _) = self.banco.abrir_certificado_escolhido(&self.cofre, empresa.id).await?;
+        let (cert, usado) = self.banco.abrir_certificado_escolhido(&self.cofre, empresa.id).await?;
+        let assinante = certificado::Assinante::de(usado, cert.info());
         let sefin = self.conector.conectar(&cert, ambiente).map_err(ErroEmissao::Sefin)?;
-        Ok((std::sync::Arc::new(cert), sefin))
+        Ok((std::sync::Arc::new(cert), sefin, assinante))
     }
 
     /// Monta a DPS do pedido como ela sairia agora e lista o que impede a emissão, sem reservar
@@ -497,7 +503,7 @@ impl<C: Conector> Emissor<C> {
             leiaute = modelo.leiaute.codigo(),
             "emissão: DPS validada"
         );
-        let (cert, sefin) = self.conectar(&empresa, empresa.ambiente).await?;
+        let (cert, sefin, assinante) = self.conectar(&empresa, empresa.ambiente).await?;
 
         let reserva = self.banco.reservar_dps(empresa.id).await?;
         // A reserva lê a empresa de novo: se o ambiente ou a série mudou depois da validação, a DPS
@@ -556,7 +562,7 @@ impl<C: Conector> Emissor<C> {
         tracing::info!(dps = reserva.id, "emissão: enviando à Sefin");
         let resultado = sefin.emitir(&assinado).await;
         self.registrar_resposta(reserva.id, &resultado).await;
-        match self.desfecho(&sefin, &reserva, resultado).await {
+        match self.desfecho(&sefin, &reserva, resultado, assinante).await {
             // Depois do envio, falha do banco não pode virar erro comum: a Sefin pode ter autorizado e
             // um novo clique reservaria outro número. A DPS continua pendente e é reconciliada.
             Err(ErroEmissao::Banco(e)) => {
@@ -578,6 +584,7 @@ impl<C: Conector> Emissor<C> {
         sefin: &C::S,
         reserva: &RegistroDps,
         resultado: Result<nfse_nacional::NfseAutorizada, ErroSefin>,
+        assinante: certificado::Assinante,
     ) -> Result<ResultadoEmissao, ErroEmissao> {
         match resultado {
             Ok(nfse) => match self.gravar(reserva.id, &nfse.chave_acesso, &nfse.xml).await {
@@ -607,7 +614,7 @@ impl<C: Conector> Emissor<C> {
                 }
             },
             Err(ErroSefin::Rejeitada { erros, .. }) => {
-                let mensagem = mensagem_rejeicao(&erros);
+                let mensagem = mensagem_rejeicao(&erros, assinante);
                 tracing::warn!(dps = reserva.id, %mensagem, "emissão: rejeitada pela Sefin");
                 self.banco.registrar_rejeicao(reserva.id, &mensagem).await?;
                 Err(ErroEmissao::Rejeitada {

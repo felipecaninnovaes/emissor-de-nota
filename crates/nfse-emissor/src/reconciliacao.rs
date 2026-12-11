@@ -63,7 +63,7 @@ impl<C: Conector> Emissor<C> {
             };
             return Err(ErroEmissao::Regra(format!("{fora}: {}{saida}", fora.orientacao())));
         }
-        let (_, sefin) = self.conectar(&empresa, dps.ambiente).await?;
+        let (_, sefin, _) = self.conectar(&empresa, dps.ambiente).await?;
         self.reconciliar_com(&sefin, dps_id).await
     }
 
@@ -193,7 +193,7 @@ impl<C: Conector> Emissor<C> {
     pub async fn ajustar_numeracao_pela_sefin(&self, empresa_id: i64) -> Result<(Option<u64>, u64), ErroEmissao> {
         const LIMITE: u64 = 999_999_999_999_999;
         let empresa = self.banco.empresa(empresa_id).await?;
-        let (_, sefin) = self.conectar(&empresa, empresa.ambiente).await?;
+        let (_, sefin, _) = self.conectar(&empresa, empresa.ambiente).await?;
         let inscricao = nfse_core::Inscricao::Cnpj(empresa.cnpj.clone());
         let usado = |numero: u64| {
             let id = nfse_core::dps::DpsId::novo(&empresa.municipio_emissor, &inscricao, &empresa.serie, numero);

@@ -3,6 +3,8 @@
 
 use chrono::NaiveDate;
 
+use nfse_cert::InfoCertificado;
+
 use nfse_db::empresas::{CertificadoUsado, Empresa};
 use nfse_db::escritorio::ResumoCertificado;
 
@@ -60,6 +62,50 @@ impl std::fmt::Display for CertificadoForaDaValidade {
         match self.validade {
             ForaDaValidade::Vencido(d) => write!(f, "{qual} venceu em {}", d.format("%d/%m/%Y")),
             ForaDaValidade::AindaNaoValido(d) => write!(f, "{qual} só vale a partir de {}", d.format("%d/%m/%Y")),
+        }
+    }
+}
+
+/// Quem assina e conecta em nome da empresa: muda o que a E0718 ("Assinatura deve ser do emitente da DPS")
+/// quer dizer (spec 0005, R6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Assinante {
+    /// Certificado do escritório, por procuração eletrônica.
+    Escritorio,
+    /// e-CNPJ da própria empresa (ou da matriz, mesma raiz).
+    ProprioCnpj,
+    /// e-CPF do responsável legal ou de um procurador, importado como certificado da empresa.
+    ProprioCpf,
+}
+
+impl Assinante {
+    pub(crate) fn de(usado: CertificadoUsado, info: &InfoCertificado) -> Self {
+        match usado {
+            CertificadoUsado::Escritorio => Assinante::Escritorio,
+            CertificadoUsado::Proprio if info.cnpj.is_none() && info.cpf.is_some() => Assinante::ProprioCpf,
+            CertificadoUsado::Proprio => Assinante::ProprioCnpj,
+        }
+    }
+
+    /// Orientação para a E0718, conforme o certificado usado. Só a do escritório e a do e-CPF falam em
+    /// procuração (CA10).
+    pub(crate) fn orientacao_e0718(self) -> &'static str {
+        match self {
+            Assinante::Escritorio => {
+                "A nota foi assinada com o certificado do escritório, e a Sefin não encontrou procuração da \
+                 empresa para ele. No Portal de Serviços da Receita (e-CAC), a empresa precisa outorgar \
+                 procuração eletrônica para o CNPJ ou CPF do certificado do escritório, no serviço da NFS-e. \
+                 Depois, emita de novo; ou passe a empresa para o certificado próprio em Empresas → Editar."
+            }
+            Assinante::ProprioCpf => {
+                "A nota foi assinada com o e-CPF importado como certificado da empresa. O CPF precisa ser do \
+                 responsável legal no cadastro do CNPJ na Receita ou ter procuração eletrônica da empresa no \
+                 serviço da NFS-e (Portal de Serviços da Receita, e-CAC). Ou importe o e-CNPJ da empresa."
+            }
+            Assinante::ProprioCnpj => {
+                "A Sefin não reconheceu o certificado como da empresa emitente. Confira se o e-CNPJ \
+                 importado é da própria empresa (ou da matriz, mesma raiz de CNPJ)."
+            }
         }
     }
 }

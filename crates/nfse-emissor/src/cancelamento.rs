@@ -27,7 +27,7 @@ impl<C: Conector> Emissor<C> {
             )));
         }
         let empresa = self.banco.empresa(dps.empresa_id).await?;
-        let (cert, sefin) = self.conectar(&empresa, dps.ambiente).await?;
+        let (cert, sefin, assinante) = self.conectar(&empresa, dps.ambiente).await?;
         let pedido = PedidoCancelamento {
             ambiente: dps.ambiente,
             versao_aplicativo: self.versao_aplicativo.clone(),
@@ -49,7 +49,7 @@ impl<C: Conector> Emissor<C> {
                     return Err(match e {
                         ErroSefin::Rejeitada { erros, .. } => ErroEmissao::Rejeitada {
                             dps_id: None,
-                            mensagem: mensagem_rejeicao(&erros),
+                            mensagem: mensagem_rejeicao(&erros, assinante),
                         },
                         e @ (ErroSefin::Incerto(_) | ErroSefin::Http { .. } | ErroSefin::Formato(_)) => {
                             ErroEmissao::CancelamentoIncerto(format!(
@@ -103,7 +103,7 @@ impl<C: Conector> Emissor<C> {
             }
         }
         let empresa = self.banco.empresa(dps.empresa_id).await?;
-        let (_, sefin) = self.conectar(&empresa, dps.ambiente).await?;
+        let (_, sefin, _) = self.conectar(&empresa, dps.ambiente).await?;
         let evento = sefin
             .consultar_evento(&nfse.chave, EVENTO_CANCELAMENTO, 1)
             .await

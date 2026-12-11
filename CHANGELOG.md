@@ -5,6 +5,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 ## Não publicado
 
 - Empresas → Certificado: a empresa pode usar como certificado próprio o e-CPF do responsável legal ou de um procurador, em uso experimental. A importação avisa que o emissor não confere o vínculo do CPF com a empresa; quem decide é a Sefin, no envio (rejeição E0718). O e-CNPJ continua tendo de ser da empresa (mesma raiz do CNPJ). Muda o esquema do banco: migração 0012.
+- Nota ou cancelamento rejeitado com E0718 ("Assinatura deve ser do emitente da DPS"): a mensagem orienta conforme o certificado usado. Com o e-CPF, o CPF precisa ser do responsável legal da empresa ou ter procuração dela; com o e-CNPJ, confira se ele é da empresa. A nota fica rejeitada e nada é reenviado.
 
 ## 1.23.0
 

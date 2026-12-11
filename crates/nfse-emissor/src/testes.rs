@@ -1343,6 +1343,95 @@ async fn abertura_confere_o_certificado_escolhido_de_cada_empresa() {
     assert!(c.sefin.roteiro_vazio());
 }
 
+/// Emite com a Sefin rejeitando com E0718 e devolve a mensagem; confere que a nota ficou rejeitada e
+/// que não houve segundo envio.
+async fn mensagem_da_e0718(c: &Cenario) -> String {
+    let erro = c.emissor.emitir(&c.pedido).await.unwrap_err();
+    let ErroEmissao::Rejeitada {
+        dps_id: Some(dps_id),
+        mensagem,
+    } = erro
+    else {
+        panic!("esperava a rejeição: {erro:?}")
+    };
+    assert!(mensagem.starts_with("E0718 descrição da Sefin → "), "{mensagem}");
+    assert_eq!(
+        c.emissor.banco().dps(dps_id).await.unwrap().situacao,
+        SituacaoDps::Rejeitada
+    );
+    assert_eq!(c.sefin.recebidos().len(), 1, "nada é reenviado");
+    assert!(c.sefin.roteiro_vazio());
+    mensagem
+}
+
+/// CA9 (spec 0005, R6): E0718 com o certificado do escritório orienta a procuração e não reenvia.
+#[tokio::test]
+async fn e0718_com_certificado_do_escritorio_orienta_a_procuracao() {
+    let c = cenario_com(vec![Resposta::Emitir(Err(rejeicao("E0718")))], false).await;
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    let mensagem = mensagem_da_e0718(&c).await;
+    assert!(
+        mensagem.contains("procuração eletrônica") && mensagem.contains("certificado do escritório"),
+        "{mensagem}"
+    );
+}
+
+/// CA10 (spec 0005): com o e-CNPJ da própria empresa, a E0718 não fala em procuração.
+#[tokio::test]
+async fn e0718_com_ecnpj_proprio_nao_fala_em_procuracao() {
+    let c = cenario(vec![Resposta::Emitir(Err(rejeicao("E0718")))]).await;
+    let mensagem = mensagem_da_e0718(&c).await;
+    assert!(!mensagem.contains("procuração"), "{mensagem}");
+    assert!(mensagem.contains("e-CNPJ"), "{mensagem}");
+}
+
+/// CA10b (spec 0005): com e-CPF próprio, a E0718 fala em responsável legal ou procuração para o CPF.
+#[tokio::test]
+async fn e0718_com_ecpf_proprio_fala_em_responsavel_legal() {
+    let c = cenario_com(vec![Resposta::Emitir(Err(rejeicao("E0718")))], false).await;
+    let pfx = nfse_cert::teste::PfxDeTeste::ecpf("52998224725").gerar("1234");
+    c.emissor
+        .banco()
+        .importar_certificado(&c.emissor.cofre, c.pedido.empresa_id, &pfx, "1234")
+        .await
+        .unwrap();
+    let mensagem = mensagem_da_e0718(&c).await;
+    assert!(
+        mensagem.contains("e-CPF") && mensagem.contains("responsável legal") && mensagem.contains("procuração"),
+        "{mensagem}"
+    );
+}
+
+/// R6 no cancelamento: a E0718 do pedido de cancelamento com o certificado do escritório também orienta a
+/// procuração.
+#[tokio::test]
+async fn e0718_no_cancelamento_com_certificado_do_escritorio() {
+    let c = cenario(vec![
+        Resposta::Emitir(Ok(nfse_autorizada())),
+        Resposta::Evento(Err(rejeicao("E0718"))),
+        Resposta::ConsultarEvento(Ok(None)),
+    ])
+    .await;
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    let erro = c
+        .emissor
+        .cancelar(
+            nfse.id,
+            MotivoCancelamento::ErroNaEmissao,
+            "Valor informado errado na emissão",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Rejeitada { mensagem, .. } if mensagem.contains("E0718") && mensagem.contains("procuração eletrônica")),
+        "{erro:?}"
+    );
+    assert!(c.sefin.roteiro_vazio());
+}
+
 #[tokio::test]
 async fn envio_em_curso_nao_pode_ser_encerrado() {
     let c = cenario(vec![]).await;

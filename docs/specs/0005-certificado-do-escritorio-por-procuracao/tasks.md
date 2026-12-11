@@ -38,7 +38,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA6, CA7, CA8, CA8b, CA18
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T7** — Orientação da E0718 conforme o certificado usado
+- [x] **T7** — Orientação da E0718 conforme o certificado usado
   - Requisitos: R6
   - Arquivos: `crates/nfse-emissor/src/certificado.rs` (`Assinante`, `orientacao_e0718`), `lib.rs` (`mensagem_rejeicao`, `desfecho`), `cancelamento.rs`
   - Teste: CA9 (sem segundo envio), CA10, CA10b, na emissão e no cancelamento
