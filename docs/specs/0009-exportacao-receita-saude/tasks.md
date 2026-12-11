@@ -2,7 +2,7 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
-- [ ] **T1** — ADR 0021: destinatário na DPS e dados do Receita Saúde fora do XML
+- [x] **T1** — ADR 0021: destinatário na DPS e dados do Receita Saúde fora do XML
   - Requisitos: R4, R7, R12
   - Arquivos: `docs/decisoes/0021-destinatario-e-receita-saude.md` (via `/adr`)
   - Teste: — (documento)
