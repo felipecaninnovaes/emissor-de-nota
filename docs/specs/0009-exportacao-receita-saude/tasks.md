@@ -65,7 +65,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - empresa sem Receita Saúde recusa a data.
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T6** — Planilha com beneficiário e data do pagamento
+- [x] **T6** — Planilha com beneficiário e data do pagamento
   - Requisitos: R3, R7
   - Arquivos: `crates/nfse-emissor/src/planilha.rs` (colunas e sinônimos), `crates/nfse-emissor/src/importacao.rs` (`ItemImportado`, `pedido`, `resolver`)
   - Teste: `importacao::testes` e `planilha::testes`:

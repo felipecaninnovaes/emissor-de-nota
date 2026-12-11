@@ -41,6 +41,14 @@ pub struct ItemPlanilhaDto {
     /// Pessoa física do e-mail ainda sem cadastro, cadastrada ao emitir (só no e-mail).
     #[serde(default)]
     tomador_novo: Option<Tomador>,
+    /// Beneficiário das colunas da planilha (spec 0009), com o CPF só em dígitos.
+    #[serde(default)]
+    cpf_beneficiario: Option<String>,
+    #[serde(default)]
+    nome_beneficiario: Option<String>,
+    /// `AAAA-MM-DD`.
+    #[serde(default)]
+    data_pagamento: Option<chrono::NaiveDate>,
 }
 
 /// Andamento das consultas de CEP do e-mail, no evento `andamento-email`.
@@ -78,6 +86,9 @@ async fn dto_do_item(emissor: &Emissor<ConectorSefin>, item: ItemImportado) -> I
         erros,
         avisos: item.avisos,
         tomador_novo: item.tomador_novo,
+        cpf_beneficiario: item.beneficiario.as_ref().map(|b| b.cpf.clone()),
+        nome_beneficiario: item.beneficiario.map(|b| b.nome),
+        data_pagamento: item.data_pagamento,
     }
 }
 
@@ -103,6 +114,11 @@ fn importado_do_dto(item: ItemPlanilhaDto) -> R<ItemImportado> {
         erros: vec![],
         avisos: item.avisos,
         tomador_novo: item.tomador_novo,
+        beneficiario: match (item.cpf_beneficiario, item.nome_beneficiario) {
+            (Some(cpf), Some(nome)) => Some(nfse_emissor::BeneficiarioPedido { cpf, nome }),
+            _ => None,
+        },
+        data_pagamento: item.data_pagamento,
     })
 }
 

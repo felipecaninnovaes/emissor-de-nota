@@ -13,7 +13,7 @@ use nfse_db::Banco;
 use nfse_db::recorrencias::TentativaNoMes;
 
 use crate::planilha::{Coluna, LinhaPlanilha};
-use crate::{ErroEmissao, Origem, PedidoEmissao, aplicar_mes_ref};
+use crate::{BeneficiarioPedido, ErroEmissao, Origem, PedidoEmissao, aplicar_mes_ref};
 
 /// Linha resolvida, pronta para conferência e emissão.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +42,9 @@ pub struct ItemImportado {
     pub avisos: Vec<String>,
     /// Pessoa física do e-mail ainda sem cadastro: é cadastrada e vinculada ao emitir.
     pub tomador_novo: Option<Tomador>,
+    /// Beneficiário das colunas da planilha (spec 0009); o CPF já foi conferido na leitura.
+    pub beneficiario: Option<BeneficiarioPedido>,
+    pub data_pagamento: Option<NaiveDate>,
 }
 
 impl ItemImportado {
@@ -70,8 +73,8 @@ impl ItemImportado {
             substituir: None,
             imovel: None,
             bens_moveis: Vec::new(),
-            beneficiario: None,
-            data_pagamento: None,
+            beneficiario: self.beneficiario.clone(),
+            data_pagamento: self.data_pagamento,
         })
     }
 }
@@ -195,11 +198,14 @@ pub(crate) struct ConteudoDaLinha<'a> {
     pub descricao: &'a str,
     pub mes: NaiveDate,
     pub informacoes: Option<&'a str>,
+    /// CPF do beneficiário (só dígitos) e data do pagamento (spec 0009).
+    pub beneficiario: Option<&'a str>,
+    pub data_pagamento: Option<NaiveDate>,
 }
 
 /// Chave de conteúdo sem a ocorrência: as linhas com a mesma base têm o mesmo conteúdo.
 pub(crate) fn base_da_chave(c: &ConteudoDaLinha) -> String {
-    [
+    let mut campos = vec![
         c.empresa_id.map(|id| id.to_string()).unwrap_or_default(),
         c.documento_tomador.to_owned(),
         c.servico_id.map(|id| id.to_string()).unwrap_or_default(),
@@ -207,8 +213,14 @@ pub(crate) fn base_da_chave(c: &ConteudoDaLinha) -> String {
         c.descricao.to_owned(),
         format!("{}-{:02}", c.mes.year(), c.mes.month()),
         c.informacoes.unwrap_or_default().to_owned(),
-    ]
-    .join("\u{1f}")
+    ];
+    // Só quando há: a linha sem as colunas novas mantém a chave de antes e continua reconhecida
+    // como já emitida.
+    if c.beneficiario.is_some() || c.data_pagamento.is_some() {
+        campos.push(c.beneficiario.unwrap_or_default().to_owned());
+        campos.push(c.data_pagamento.map(|d| d.to_string()).unwrap_or_default());
+    }
+    campos.join("\u{1f}")
 }
 
 /// Chave gravada na origem da nota: a base e a ocorrência dela no arquivo (1, 2, …).
@@ -327,6 +339,14 @@ pub async fn resolver(
             .unwrap_or_default();
         let descricao = aplicar_mes_ref(&modelo_descricao, mes);
         let informacoes = l.campo(Coluna::Informacoes).map(str::to_owned);
+        let beneficiario = beneficiario_da_linha(l, &mut erros);
+        let data_pagamento = l.campo(Coluna::DataPagamento).and_then(|texto| {
+            let d = data_da_planilha(texto);
+            if d.is_none() {
+                erros.push(format!("data do pagamento inválida: \"{texto}\" (use 24/10/2027)"));
+            }
+            d
+        });
 
         let base = base_da_chave(&ConteudoDaLinha {
             empresa_id: empresa.map(|e| e.id),
@@ -336,6 +356,8 @@ pub async fn resolver(
             descricao: &descricao,
             mes,
             informacoes: informacoes.as_deref(),
+            beneficiario: beneficiario.as_ref().map(|b| b.cpf.as_str()),
+            data_pagamento,
         });
         let ocorrencia = ocorrencias.entry(base.clone()).or_insert(0);
         *ocorrencia += 1;
@@ -361,9 +383,44 @@ pub async fn resolver(
             erros,
             avisos: Vec::new(),
             tomador_novo: None,
+            beneficiario,
+            data_pagamento,
         });
     }
     Ok(itens)
+}
+
+/// Beneficiário das colunas da planilha: CPF e nome juntos, CPF válido. O erro vai na linha.
+fn beneficiario_da_linha(l: &LinhaPlanilha, erros: &mut Vec<String>) -> Option<BeneficiarioPedido> {
+    match (l.campo(Coluna::CpfBeneficiario), l.campo(Coluna::NomeBeneficiario)) {
+        (None, None) => None,
+        (Some(cpf), Some(nome)) => match nfse_core::Cpf::parse(cpf) {
+            Ok(c) => Some(BeneficiarioPedido {
+                cpf: c.as_str().to_owned(),
+                nome: nome.trim().to_owned(),
+            }),
+            Err(e) => {
+                erros.push(format!("CPF do beneficiário inválido: \"{cpf}\" ({e})"));
+                None
+            }
+        },
+        (Some(_), None) => {
+            erros.push("informe também o nome do beneficiário (coluna \"Nome beneficiario\")".into());
+            None
+        }
+        (None, Some(_)) => {
+            erros.push("informe também o CPF do beneficiário (coluna \"CPF beneficiario\")".into());
+            None
+        }
+    }
+}
+
+/// Data como vem da planilha: `24/10/2027` ou `2027-10-24` (a do Excel chega assim).
+pub fn data_da_planilha(texto: &str) -> Option<NaiveDate> {
+    let t = texto.trim();
+    NaiveDate::parse_from_str(t, "%d/%m/%Y")
+        .or_else(|_| NaiveDate::parse_from_str(t, "%Y-%m-%d"))
+        .ok()
 }
 
 #[cfg(test)]

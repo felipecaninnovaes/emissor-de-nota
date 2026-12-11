@@ -24,10 +24,15 @@ pub enum Coluna {
     /// Mês de referência (`AAAA-MM`, `MM/AAAA` ou data).
     Mes,
     Informacoes,
+    /// CPF de quem recebeu o serviço, quando não é o tomador (spec 0009).
+    CpfBeneficiario,
+    NomeBeneficiario,
+    /// Data do pagamento (empresa com Receita Saúde); vazia = a da emissão.
+    DataPagamento,
 }
 
 impl Coluna {
-    pub const TODAS: [Coluna; 7] = [
+    pub const TODAS: [Coluna; 10] = [
         Coluna::Empresa,
         Coluna::Tomador,
         Coluna::Valor,
@@ -35,6 +40,9 @@ impl Coluna {
         Coluna::Descricao,
         Coluna::Mes,
         Coluna::Informacoes,
+        Coluna::CpfBeneficiario,
+        Coluna::NomeBeneficiario,
+        Coluna::DataPagamento,
     ];
 
     /// Nome no modelo de planilha.
@@ -47,6 +55,9 @@ impl Coluna {
             Coluna::Descricao => "Descricao",
             Coluna::Mes => "Mes referencia",
             Coluna::Informacoes => "Informacoes complementares",
+            Coluna::CpfBeneficiario => "CPF beneficiario",
+            Coluna::NomeBeneficiario => "Nome beneficiario",
+            Coluna::DataPagamento => "Data pagamento",
         }
     }
 
@@ -68,6 +79,10 @@ impl Coluna {
             | "observacao"
             | "observacoes"
             | "obs" => Coluna::Informacoes,
+            "cpfbeneficiario" | "cpfdobeneficiario" | "cpfpaciente" | "cpfdopaciente" => Coluna::CpfBeneficiario,
+            "nomebeneficiario" | "nomedobeneficiario" | "beneficiario" | "paciente" | "nomepaciente"
+            | "nomedopaciente" => Coluna::NomeBeneficiario,
+            "datapagamento" | "datadopagamento" | "pagamento" | "pagoem" => Coluna::DataPagamento,
             _ => return None,
         };
         Some(c)
@@ -202,7 +217,7 @@ pub fn modelo_csv() -> String {
     format!(
         "{}\r\n{}\r\n",
         cabecalho.join(";"),
-        "11222333000181;12ABC34501DE35;1.250,00;170101;SERVIÇOS PRESTADOS REFERENTE A {mes_ref};2026-09;Pedido 123"
+        "11222333000181;12ABC34501DE35;1.250,00;170101;SERVIÇOS PRESTADOS REFERENTE A {mes_ref};2026-09;Pedido 123;111.444.777-35;JOAO EXEMPLO;05/10/2026"
     )
 }
 
@@ -241,6 +256,15 @@ mod testes {
         assert!(ler("x.csv", b"Nome;Valor\r\nA;1\r\n").unwrap_err().contains("tomador"));
         assert!(ler("x.pdf", b"").is_err());
         assert!(ler("x.csv", b"").is_err());
+    }
+
+    #[test]
+    fn colunas_do_beneficiario_e_do_pagamento() {
+        let csv = "CPF/CNPJ;Valor;CPF do paciente;Paciente;Data do pagamento\r\n52998224725;180;111.444.777-35;Joao;24/10/2027\r\n";
+        let l = &ler("x.csv", csv.as_bytes()).unwrap()[0];
+        assert_eq!(l.campo(Coluna::CpfBeneficiario), Some("111.444.777-35"));
+        assert_eq!(l.campo(Coluna::NomeBeneficiario), Some("Joao"));
+        assert_eq!(l.campo(Coluna::DataPagamento), Some("24/10/2027"));
     }
 
     #[test]

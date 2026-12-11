@@ -4395,3 +4395,84 @@ async fn substituta_herda_a_data_do_pagamento_e_a_copia_nao_traz_o_beneficiario(
     };
     assert_eq!(c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(), Some(dia));
 }
+
+#[tokio::test]
+async fn planilha_leva_o_beneficiario_e_a_data_do_pagamento() {
+    // CA14: as colunas preenchidas levam o beneficiário; CPF inválido dá erro na linha e não emite.
+    let c = cenario_saude(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let csv = "Tomador;Valor;Descricao;CPF beneficiario;Nome beneficiario;Data pagamento\r\n\
+               529.982.247-25;180,00;SESSAO {mes_ref};111.444.777-35;JOAO PACIENTE;24/10/2026\r\n\
+               529.982.247-25;180,00;SESSAO {mes_ref};111.444.777-00;JOAO PACIENTE;\r\n\
+               529.982.247-25;180,00;SESSAO {mes_ref};111.444.777-35;;\r\n\
+               529.982.247-25;180,00;SESSAO {mes_ref};;;31/02/2026\r\n\
+               529.982.247-25;180,00;SESSAO {mes_ref};;;\r\n";
+    let linhas = crate::planilha::ler("pacientes.csv", csv.as_bytes()).unwrap();
+    let setembro = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    let banco = c.emissor.banco();
+    let itens = importacao::resolver(banco, &linhas, Some(c.pedido.empresa_id), setembro)
+        .await
+        .unwrap();
+    assert!(itens[0].emitivel(), "{:?}", itens[0].erros);
+    assert_eq!(
+        itens[0].beneficiario,
+        Some(BeneficiarioPedido {
+            cpf: "11144477735".into(),
+            nome: "JOAO PACIENTE".into(),
+        })
+    );
+    assert_eq!(itens[0].data_pagamento, NaiveDate::from_ymd_opt(2026, 10, 24));
+    assert!(
+        itens[1].erros[0].starts_with("CPF do beneficiário inválido"),
+        "{:?}",
+        itens[1].erros
+    );
+    assert!(
+        itens[2].erros[0].contains("nome do beneficiário"),
+        "{:?}",
+        itens[2].erros
+    );
+    assert!(
+        itens[3].erros[0].starts_with("data do pagamento inválida"),
+        "{:?}",
+        itens[3].erros
+    );
+    assert!(itens[4].emitivel() && itens[4].beneficiario.is_none());
+    assert_ne!(itens[0].chave, itens[4].chave, "o beneficiário distingue a linha");
+    assert!(c.emissor.emitir_importado(&itens[1], None).await.is_err());
+
+    let ResultadoEmissao::Autorizada { nfse, .. } = c
+        .emissor
+        .emitir_importado(&itens[0], Some("pacientes.csv"))
+        .await
+        .unwrap()
+    else {
+        panic!("esperava autorizada")
+    };
+    assert_eq!(c.sefin.recebidos().len(), 1, "só a linha válida foi enviada");
+    assert!(c.sefin.recebidos()[0].contains(DEST));
+    assert_eq!(
+        banco.pago_em(nfse.dps_id).await.unwrap(),
+        NaiveDate::from_ymd_opt(2026, 10, 24)
+    );
+}
+
+#[test]
+fn chave_da_linha_sem_as_colunas_novas_nao_muda() {
+    use crate::importacao::{ConteudoDaLinha, base_da_chave};
+    let mes = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    let base = base_da_chave(&ConteudoDaLinha {
+        empresa_id: Some(1),
+        documento_tomador: "52998224725",
+        servico_id: Some(2),
+        valor: Some(Valor::parse("180").unwrap()),
+        descricao: "SESSAO",
+        mes,
+        informacoes: None,
+        beneficiario: None,
+        data_pagamento: None,
+    });
+    assert_eq!(
+        base,
+        "1\u{1f}52998224725\u{1f}2\u{1f}18000\u{1f}SESSAO\u{1f}2026-09\u{1f}"
+    );
+}
