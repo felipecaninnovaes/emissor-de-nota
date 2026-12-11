@@ -45,6 +45,38 @@ pub struct Empresa {
     /// Importada de outra máquina: a reserva de número espera "Consultar na Sefin" (ADR 0015).
     pub conferir_numeracao: bool,
     pub chave_pix: Option<ChavePix>,
+    /// Certificado usado no mTLS e na assinatura (spec 0005, ADR 0021).
+    pub certificado_usado: CertificadoUsado,
+}
+
+/// Qual certificado a empresa usa na Sefin: o próprio (e-CNPJ da empresa ou e-CPF do responsável) ou o
+/// do escritório, por procuração eletrônica (ADR 0021).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CertificadoUsado {
+    #[default]
+    Proprio,
+    Escritorio,
+}
+
+impl CertificadoUsado {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            CertificadoUsado::Proprio => "proprio",
+            CertificadoUsado::Escritorio => "escritorio",
+        }
+    }
+}
+
+impl std::str::FromStr for CertificadoUsado {
+    type Err = ErroBanco;
+
+    fn from_str(s: &str) -> Resultado<Self> {
+        Ok(match s {
+            "proprio" => CertificadoUsado::Proprio,
+            "escritorio" => CertificadoUsado::Escritorio,
+            outro => return Err(ErroBanco::DadoInvalido(format!("certificado usado {outro:?}"))),
+        })
+    }
 }
 
 impl Empresa {
@@ -79,7 +111,7 @@ pub(crate) fn ambiente_de(s: &str) -> Resultado<Ambiente> {
 
 const SELECT_EMPRESA: &str = "SELECT e.id, p.documento, p.nome, e.inscricao_municipal, e.im_na_dps_producao,
     e.im_na_dps_homologacao, e.municipio_emissor, e.regime_json, e.ambiente, e.serie, p.telefone, p.email, e.ativa,
-    e.conferir_numeracao, e.chave_pix FROM empresa e JOIN pessoa p ON p.id = e.pessoa_id";
+    e.conferir_numeracao, e.chave_pix, e.certificado_usado FROM empresa e JOIN pessoa p ON p.id = e.pessoa_id";
 
 fn empresa_de(r: &SqliteRow) -> Resultado<Empresa> {
     let documento: String = r.get(1);
@@ -102,6 +134,7 @@ fn empresa_de(r: &SqliteRow) -> Resultado<Empresa> {
             .get::<Option<&str>, _>(14)
             .map(|c| ChavePix::parse(c).map_err(|e| ErroBanco::DadoInvalido(e.to_string())))
             .transpose()?,
+        certificado_usado: r.get::<&str, _>(15).parse()?,
     })
 }
 
@@ -614,6 +647,70 @@ pub(crate) mod testes {
         let mut serie_web = nova_empresa();
         serie_web.serie = "70000".into();
         assert!(matches!(banco.cadastrar_empresa(&serie_web).await, Err(ErroBanco::Regra(m)) if m.contains("70000")));
+    }
+
+    #[test]
+    fn certificado_usado_em_texto() {
+        for c in [CertificadoUsado::Proprio, CertificadoUsado::Escritorio] {
+            assert_eq!(c.como_texto().parse::<CertificadoUsado>().unwrap(), c);
+        }
+        assert!("outro".parse::<CertificadoUsado>().is_err());
+        assert_eq!(CertificadoUsado::default(), CertificadoUsado::Proprio);
+    }
+
+    /// CA4 (spec 0005): o banco de antes da migração 0012, com empresa e certificado, migra com a
+    /// empresa no certificado próprio.
+    #[tokio::test]
+    async fn empresas_existentes_ficam_com_certificado_proprio() {
+        use std::str::FromStr;
+        let opcoes = sqlx::sqlite::SqliteConnectOptions::from_str("sqlite::memory:")
+            .unwrap()
+            .foreign_keys(true);
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(opcoes)
+            .await
+            .unwrap();
+        let todas = sqlx::migrate!("./migrations");
+        let antes = sqlx::migrate::Migrator {
+            migrations: todas.migrations.iter().filter(|m| m.version < 12).cloned().collect(),
+            ..todas
+        };
+        antes.run(&pool).await.unwrap();
+        for sql in [
+            "INSERT INTO pessoa (id, tipo, documento, nome, atualizado_em) VALUES (1, 'cnpj', '11222333000181', 'EMPRESA', 'x')",
+            "INSERT INTO empresa (id, pessoa_id, municipio_emissor, regime_json, ambiente, serie, criado_em)
+             VALUES (1, 1, '3511102', '{\"simples\":\"nao_optante\",\"regime_especial\":0}', 'homologacao', '1', 'x')",
+            "INSERT INTO certificado (empresa_id, pfx_cifrado, senha_cifrada, thumbprint, titular, emissor, valido_de,
+                 valido_ate, importado_em) VALUES (1, x'00', x'00', 'AB', 'T', 'AC', 'x', 'x', 'x')",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+
+        let banco = Banco::com_pool(pool);
+        banco.preparar().await.unwrap();
+        assert_eq!(
+            banco.empresa(1).await.unwrap().certificado_usado,
+            CertificadoUsado::Proprio
+        );
+        let documento: Option<String> = sqlx::query("SELECT documento FROM certificado")
+            .fetch_one(banco.pool())
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(
+            documento, None,
+            "o certificado de antes da 0012 fica sem documento (e-CNPJ)"
+        );
+        // Empresa cadastrada depois da migração também começa no próprio.
+        let nova = banco.cadastrar_empresa(&nova_empresa()).await;
+        assert!(nova.is_err(), "o CNPJ já existe");
+        let mut outra = nova_empresa();
+        outra.cnpj = Cnpj::parse("12ABC34501DE35").unwrap();
+        assert_eq!(
+            banco.cadastrar_empresa(&outra).await.unwrap().certificado_usado,
+            CertificadoUsado::Proprio
+        );
     }
 
     #[tokio::test]

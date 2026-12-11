@@ -14,7 +14,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `testes::ecpf_gerado_tem_cpf`, `testes::cpf_malformado_fica_sem_documento`, testes atuais do e-CNPJ inalterados
   - Verificar: `just test -p nfse-cert`
 
-- [ ] **T3** — Migração 0012 e opção `certificado_usado` da empresa
+- [x] **T3** — Migração 0012 e opção `certificado_usado` da empresa
   - Requisitos: R2
   - Arquivos: `crates/nfse-db/migrations/0012_certificado_escritorio.sql` (CRLF), `crates/nfse-db/src/empresas.rs` (`CertificadoUsado`, `Empresa`)
   - Teste: `empresas::testes::empresas_existentes_ficam_com_certificado_proprio` (CA4), `como_texto`/`FromStr`
