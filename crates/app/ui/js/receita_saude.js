@@ -48,6 +48,19 @@ export function editarDataPagamento(n, depois) {
 const dlg = $("#dlg-receita-saude");
 const form = $("form", dlg);
 const caixaPrevia = $("#receita-saude-previa");
+const botaoExportar = $("button[value='salvar']", form);
+
+/**
+ * A exportação só sai depois da prévia (R13): ela mostra as notas de fora e as exportadas e depois
+ * canceladas, cujo recibo precisa ser excluído no Carnê-Leão. Mudar o formulário a invalida.
+ */
+let previaVista = false;
+
+function invalidarPrevia() {
+  previaVista = false;
+  botaoExportar.disabled = true;
+  caixaPrevia.replaceChildren();
+}
 
 const CAMPOS = [
   [/^pasta:\s*(.+)$/s, "pasta"],
@@ -126,8 +139,10 @@ $("#receita-saude-ver-previa").addEventListener("click", async () => {
     const d = lerForm(form);
     if (!d.de || !d.ate) throw "Informe o período.";
     desenharPrevia(await chamar("previa_receita_saude", argumentos(d)));
+    previaVista = true;
+    botaoExportar.disabled = false;
   } catch (e) {
-    caixaPrevia.replaceChildren();
+    invalidarPrevia();
     erroEl.textContent = String(e?.message ?? e);
     erroEl.hidden = false;
   } finally {
@@ -136,7 +151,7 @@ $("#receita-saude-ver-previa").addEventListener("click", async () => {
 });
 
 // A prévia mostrada deixa de valer quando o formulário muda.
-for (const evento of ["input", "change"]) form.addEventListener(evento, () => caixaPrevia.replaceChildren());
+for (const evento of ["input", "change"]) form.addEventListener(evento, invalidarPrevia);
 $("#receita-saude-incluir").addEventListener("change", (ev) => {
   $("#receita-saude-aviso-incluir").hidden = !ev.target.checked;
 });
@@ -153,7 +168,6 @@ export async function abrirExportacao(mes, depois) {
   const saude = empresasDeSaude();
   if (!saude.length) return toast("Nenhuma empresa tem a seção Receita Saúde no cadastro.", true);
   form.reset();
-  caixaPrevia.replaceChildren();
   $("#receita-saude-aviso-incluir").hidden = true;
   const marcarSo = saude.some((e) => e.id === estado.empresa?.id) ? estado.empresa.id : null;
   $("#receita-saude-empresas").innerHTML = saude
@@ -172,7 +186,14 @@ export async function abrirExportacao(mes, depois) {
     // Sem a pasta das notas, o campo fica vazio e o operador escolhe.
     form.elements.pasta.value = "";
   }
+  invalidarPrevia();
   abrirDialogo(dlg, $("#erro-receita-saude"), async (d) => {
+    // O Enter num campo também chega aqui, mesmo com o botão desabilitado; o abrirDialogo o
+    // reabilita ao terminar, e ele volta a ficar desabilitado logo depois.
+    if (!previaVista) {
+      setTimeout(() => (botaoExportar.disabled = !previaVista));
+      throw "Clique em Ver prévia e confira as notas antes de exportar.";
+    }
     const args = { ...argumentos(d), pasta: d.pasta };
     const exportar = (sobrescrever) =>
       chamar("exportar_receita_saude", { ...args, sobrescrever }).catch(noCampo(form, CAMPOS));
