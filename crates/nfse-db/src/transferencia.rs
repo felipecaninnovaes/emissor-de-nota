@@ -1018,7 +1018,10 @@ mod testes {
             nomes.sort();
             nomes
         };
-        destino.importar_empresas(&pacote, &[cnpj.clone()]).await.unwrap();
+        destino
+            .importar_empresas(&pacote, std::slice::from_ref(&cnpj))
+            .await
+            .unwrap();
         assert_eq!(nomes(&destino).await, ["PRIMEIRO FILHO", "SEGUNDO FILHO"]);
 
         // De novo, com o nome corrigido: atualiza a mesma recorrência, sem duplicar.
