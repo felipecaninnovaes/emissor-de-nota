@@ -56,7 +56,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA19, conferência manual no app pelo usuário, com cópia do banco
   - Verificar: `just check` e `just run`
 
-- [ ] **T10** — Documentação
+- [x] **T10** — Documentação
   - Requisitos: R1–R12 (documento dono)
   - Arquivos: `docs/fiscal.md`, `docs/escopo.md`, `docs/arquitetura.md`, `docs/specs/0005-certificado-do-escritorio-por-procuracao/spec.md` (status `implementada`)
   - Teste: —

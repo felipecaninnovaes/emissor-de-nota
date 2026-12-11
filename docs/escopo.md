@@ -44,7 +44,7 @@ Desde 1º/01/2026 todo município precisa operar no padrão nacional, mas pode e
 - **Feito** — importar `.pfx`/`.p12` (inclusive BER), extrair CNPJ (OID 2.16.76.1.3.3), titular e validade; bloquear vínculo se o CNPJ do certificado não for da empresa; conferir EKU Client Authentication; guardar cifrado no banco; histórico de certificados; alerta de vencimento ao abrir e lista em Configurações.
 - **Pendente** — validar a cadeia ICP-Brasil (exige embarcar as ACs raiz).
 - **Fora do escopo** — A3/PKCS#11, DPAPI e CNG ([ADR 0009](decisoes/0009-certificado-a1-e-senha-mestra.md)).
-- **Pendente** — certificado do escritório por procuração eletrônica e e-CPF do responsável como certificado da empresa: a Sefin aceita desde 01/11/2026 ([spec 0005](specs/0005-certificado-do-escritorio-por-procuracao/spec.md)).
+- **Feito (experimental)** — certificado do escritório por procuração eletrônica (e-CNPJ ou e-CPF, um só, escolhido por empresa) e e-CPF do responsável ou de um procurador como certificado da empresa, aceitos pela Sefin desde 01/11/2026 ([spec 0005](specs/0005-certificado-do-escritorio-por-procuracao/spec.md), [ADR 0021](decisoes/0021-certificado-do-escritorio-e-ecpf.md)). Experimental até o teste real da consulta de nota sem resposta e do cancelamento nesses modos.
 
 **Tomadores**
 - **Feito** — cadastro global reutilizável (`pessoa`) com vínculo por empresa (e-mails, observação, retém impostos federais, retém ISS); busca que sugere tomadores de outras empresas e vincula com um clique; PJ com consulta de CNPJ (BrasilAPI), PF com CPF validado; nota sem tomador identificado; busca de CEP no endereço do tomador e da obra, inclusive pelo nome da rua ("Não sei o CEP").

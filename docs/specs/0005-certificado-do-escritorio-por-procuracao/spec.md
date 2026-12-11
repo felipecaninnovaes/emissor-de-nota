@@ -1,6 +1,6 @@
 # 0005 — Certificado do escritório por procuração e e-CPF do responsável
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
 - **Data:** 2026-12-02 (revista em 2026-12-11)
 - **ADRs relacionados:** [0009](../../decisoes/0009-certificado-a1-e-senha-mestra.md) (certificado A1 e senha mestra); [0021](../../decisoes/0021-certificado-do-escritorio-e-ecpf.md) (certificado do escritório e e-CPF)
@@ -112,3 +112,4 @@ Cada critério vira pelo menos um teste.
 | 2026-12-02 | Criação | FAQ NFS-e v1.5 liberou procuração eletrônica nas APIs |
 | 2026-12-11 | e-CPF aceito no certificado do escritório (R1) e como certificado próprio (R11); conferências da 0008 pelo certificado escolhido (R12); E0718 por tipo de certificado (R6); R9 cobre o e-CPF; questão do `CNPJAutor` no cancelamento | Pedido do usuário: profissionais com e-CPF emitindo pelas empresas; spec 0008 implementada depois do rascunho; pesquisa de 11/12 |
 | 2026-12-11 | Link para o ADR 0021 e questão do ADR fechada; requisitos sem mudança | T1 do plano |
+| 2026-12-11 | Status implementada; R9 (marca experimental) continua até o teste real do usuário | T10 do plano |
