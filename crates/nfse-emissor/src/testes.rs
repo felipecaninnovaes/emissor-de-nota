@@ -4219,8 +4219,10 @@ async fn beneficiario_vai_no_dest_e_a_data_do_pagamento_padrao_e_a_da_emissao() 
     let enviado = &c.sefin.recebidos()[0];
     assert!(enviado.contains(DEST), "{enviado}");
     assert!(!enviado.contains("pago"), "a data do pagamento não vai no XML");
+    // Sem data informada nada é gravado, e a data efetiva é a da emissão.
+    assert_eq!(c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(), None);
     assert_eq!(
-        c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(),
+        c.emissor.banco().data_pagamento_da_nfse(nfse.id).await.unwrap(),
         Some(agora_brasilia().date_naive())
     );
 
@@ -4356,8 +4358,39 @@ async fn recorrencia_leva_o_beneficiario() {
     };
     assert!(c.sefin.recebidos()[0].contains(DEST));
     assert_eq!(
-        c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(),
+        c.emissor.banco().data_pagamento_da_nfse(nfse.id).await.unwrap(),
         Some(agora_brasilia().date_naive())
+    );
+}
+
+#[tokio::test]
+async fn refazer_traz_so_a_data_do_pagamento_informada() {
+    // Rejeitada sem data informada: o refazer não traz a data antiga, e a nota refeita fica com a
+    // data da própria emissão. Com data informada, ela volta.
+    let c = cenario_saude(vec![
+        Resposta::Emitir(Err(rejeicao("E0120"))),
+        Resposta::Emitir(Err(rejeicao("E0120"))),
+    ])
+    .await;
+    let rejeitada = |r: Result<ResultadoEmissao, ErroEmissao>| match r {
+        Err(ErroEmissao::Rejeitada { dps_id: Some(id), .. }) => id,
+        outro => panic!("{outro:?}"),
+    };
+    let sem_data = rejeitada(c.emissor.emitir(&c.pedido).await);
+    assert_eq!(
+        c.emissor.dados_para_refazer(sem_data).await.unwrap().data_pagamento,
+        None
+    );
+
+    let dia = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+    let pedido = PedidoEmissao {
+        data_pagamento: Some(dia),
+        ..c.pedido.clone()
+    };
+    let com_data = rejeitada(c.emissor.emitir(&pedido).await);
+    assert_eq!(
+        c.emissor.dados_para_refazer(com_data).await.unwrap().data_pagamento,
+        Some(dia)
     );
 }
 

@@ -526,7 +526,7 @@ impl<C: Conector> Emissor<C> {
             leiaute = modelo.leiaute.codigo(),
             "emissão: DPS validada"
         );
-        let pagamento = self.data_pagamento(&empresa, pedido, &modelo).await?;
+        let pagamento = self.data_pagamento(&empresa, pedido).await?;
         let (cert, sefin, assinante) = self.conectar(&empresa, empresa.ambiente).await?;
 
         let reserva = self.banco.reservar_dps(empresa.id).await?;
@@ -605,13 +605,13 @@ impl<C: Conector> Emissor<C> {
         }
     }
 
-    /// Data do pagamento a gravar com a DPS (R7): só na empresa com Receita Saúde; a do pedido, ou a
-    /// da nota substituída, ou a da emissão.
+    /// Data do pagamento a gravar com a DPS (R7): só na empresa com Receita Saúde; a do pedido ou a
+    /// da nota substituída. Sem nenhuma, nada é gravado e vale a data da emissão (`DATA_PAGAMENTO`):
+    /// gravar o padrão faria o refazer de uma rejeitada trazer a data antiga como se informada.
     async fn data_pagamento(
         &self,
         empresa: &Empresa,
         pedido: &PedidoEmissao,
-        modelo: &nfse_core::Dps,
     ) -> Result<Option<NaiveDate>, ErroEmissao> {
         if empresa.receita_saude.is_none() {
             return Ok(None);
@@ -619,11 +619,10 @@ impl<C: Conector> Emissor<C> {
         if let Some(data) = pedido.data_pagamento {
             return Ok(Some(data));
         }
-        let da_substituida = match &pedido.substituir {
+        Ok(match &pedido.substituir {
             Some(s) => self.banco.data_pagamento_da_nfse(s.nfse_id).await?,
             None => None,
-        };
-        Ok(Some(da_substituida.unwrap_or_else(|| modelo.emissao.date_naive())))
+        })
     }
 
     /// O que fazer com a resposta do envio da DPS `reserva`, já gravada como `enviando`.
