@@ -10,6 +10,7 @@ pub mod modelo;
 pub mod municipios;
 pub mod nbs;
 pub mod pix;
+pub mod receita_saude;
 pub mod tabela_codigos;
 pub mod texto;
 pub mod valor;

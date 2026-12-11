@@ -22,7 +22,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - `nfse-pdf::testes`: destinatário da NT 009 no DANFSe.
   - Verificar: `just test -p nfse-xml`, `just test -p nfse-core`, `just test -p nfse-pdf`
 
-- [ ] **T3** — Regras puras do Receita Saúde
+- [x] **T3** — Regras puras do Receita Saúde
   - Requisitos: R1 (validação), R10, R11, R15
   - Arquivos: `crates/nfse-core/src/receita_saude.rs` (novo), `crates/nfse-core/src/texto.rs` (`sem_acento`), `crates/nfse-core/src/lib.rs`
   - Teste: `receita_saude::testes`:
