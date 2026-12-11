@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block conteudo %}
-<h1>Não foi possível concluir</h1>
-<p class="aviso erro">{{ mensagem }}</p>
-<p><a href="/">Voltar</a></p>
+<div class="cartao estreito">
+  <h1>Não foi possível concluir</h1>
+  <p class="aviso erro" role="alert">{{ mensagem }}</p>
+  <div class="acoes">
+    <a class="botao" href="/">Voltar</a>
+  </div>
+</div>
 {% endblock %}

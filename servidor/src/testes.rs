@@ -218,6 +218,38 @@ async fn cabecalhos_de_seguranca_em_toda_resposta(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "requer Postgres (DATABASE_URL)"]
+async fn fontes_e_icone_do_painel(pool: PgPool) {
+    let app = aplicacao(estado(pool, 30, 1 << 20));
+    let (_, _, css) = chamar(&app, Request::get("/estilo.css").body(Body::empty()).unwrap()).await;
+    let css = String::from_utf8(css.to_vec()).unwrap();
+    let fontes: Vec<&str> = css
+        .split("url(\"")
+        .skip(1)
+        .map(|resto| resto.split('"').next().unwrap())
+        .collect();
+    assert_eq!(fontes.len(), 6, "cada @font-face do estilo.css tem a sua rota");
+    for (caminho, tipo) in fontes
+        .iter()
+        .map(|f| (*f, "font/woff2"))
+        .chain([("/icone.png", "image/png")])
+    {
+        let (status, cabecalhos, corpo) = chamar(&app, Request::get(caminho).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{caminho}");
+        assert_eq!(cabecalhos[header::CONTENT_TYPE], tipo, "{caminho}");
+        assert_ne!(cabecalhos[header::CACHE_CONTROL], "no-store", "{caminho}");
+        assert!(!corpo.is_empty(), "{caminho}");
+    }
+    let (_, cabecalhos, _) = chamar(&app, Request::get("/login").body(Body::empty()).unwrap()).await;
+    assert!(
+        cabecalhos[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("font-src 'self'")
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "requer Postgres (DATABASE_URL)"]
 async fn retencao_apaga_os_mais_antigos(pool: PgPool) {
     let estado = estado(pool.clone(), 2, 1 << 20);
     let app = aplicacao(estado.clone());

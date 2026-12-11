@@ -4,21 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ titulo }} · Backup na nuvem</title>
+  <link rel="icon" href="/icone.png" type="image/png">
   <link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
-  <header class="topo">
-    <strong>Backup na nuvem</strong>
-    {% if logado %}
-    <nav>
-      <a href="/">Clientes</a>
-      <a href="/clientes/novo">Novo cliente</a>
-      <form method="post" action="/sair"><button class="link">Sair</button></form>
+  {% if logado %}
+  <div class="app">
+    <nav aria-label="Menu">
+      <a class="marca" href="/">
+        <img src="/icone.png" alt="">
+        <span>FCN Emissor<small>Backup na nuvem</small></span>
+      </a>
+      <a class="item" href="/"{% if titulo != "Novo cliente" %} aria-current="page"{% endif %}>Clientes</a>
+      <a class="item" href="/clientes/novo"{% if titulo == "Novo cliente" %} aria-current="page"{% endif %}>Novo cliente</a>
+      <div class="rodape">
+        <form method="post" action="/sair"><button class="item">Sair</button></form>
+      </div>
     </nav>
-    {% endif %}
-  </header>
-  <main>
-    {% block conteudo %}{% endblock %}
-  </main>
+  {% endif %}
+    <main class="{% if logado %}conteudo{% else %}entrada{% endif %}">
+      {% block conteudo %}{% endblock %}
+    </main>
+  {% if logado %}
+  </div>
+  {% endif %}
 </body>
 </html>

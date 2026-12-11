@@ -37,24 +37,84 @@ pub struct Estado {
 pub type Compartilhado = Arc<Estado>;
 
 const ESTILO: &str = include_str!("../estatico/estilo.css");
+const ICONE: &[u8] = include_bytes!("../estatico/icone.png");
+
+/// As fontes IBM Plex do aplicativo (licença OFL, `estatico/fontes/LICENSE.txt`), só os pesos que
+/// o `estilo.css` usa.
+const FONTES: [(&str, &[u8]); 6] = [
+    (
+        "IBMPlexSans-Regular.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexSans-Regular.woff2"),
+    ),
+    (
+        "IBMPlexSans-SemiBold.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexSans-SemiBold.woff2"),
+    ),
+    (
+        "IBMPlexSansCondensed-Medium.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexSansCondensed-Medium.woff2"),
+    ),
+    (
+        "IBMPlexSansCondensed-SemiBold.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexSansCondensed-SemiBold.woff2"),
+    ),
+    (
+        "IBMPlexMono-Regular.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexMono-Regular.woff2"),
+    ),
+    (
+        "IBMPlexMono-SemiBold.woff2",
+        include_bytes!("../estatico/fontes/IBMPlexMono-SemiBold.woff2"),
+    ),
+];
+
+/// Fontes e ícone não mudam entre páginas e não têm dado de cliente: podem ficar no cache (o
+/// `no-store` de `cabecalhos_de_seguranca` só entra quando a rota não define o seu).
+const CACHE_ESTATICO: &str = "public, max-age=604800";
 
 pub fn aplicacao(estado: Compartilhado) -> Router {
-    Router::new()
+    let mut rotas = Router::new()
         .route("/saude", get(|| async { "ok" }))
         .route(
             "/estilo.css",
             get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], ESTILO) }),
         )
+        .route(
+            "/icone.png",
+            get(|| async {
+                (
+                    [
+                        (header::CONTENT_TYPE, "image/png"),
+                        (header::CACHE_CONTROL, CACHE_ESTATICO),
+                    ],
+                    ICONE,
+                )
+            }),
+        );
+    for (nome, bytes) in FONTES {
+        rotas = rotas.route(
+            &format!("/fontes/{nome}"),
+            get(move || async move {
+                (
+                    [
+                        (header::CONTENT_TYPE, "font/woff2"),
+                        (header::CACHE_CONTROL, CACHE_ESTATICO),
+                    ],
+                    bytes,
+                )
+            }),
+        );
+    }
+    rotas
         .merge(api::rotas())
         .merge(painel::rotas(estado.clone()))
         .layer(middleware::map_response(cabecalhos_de_seguranca))
         .with_state(estado)
 }
 
-/// Política da página: o painel não tem JavaScript, só a folha de estilo própria e formulários
-/// para o próprio servidor.
-const CSP: &str =
-    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+/// Política da página: o painel não tem JavaScript, só a folha de estilo, as fontes e o ícone
+/// próprios e formulários para o próprio servidor.
+const CSP: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 /// Cabeçalhos de segurança em toda resposta. `no-store`: a página do token recém-gerado e os
 /// downloads não podem ficar no cache do navegador nem de um proxy. O HSTS fica no proxy com
