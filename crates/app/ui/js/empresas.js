@@ -33,8 +33,9 @@ export async function renderizarEmpresas() {
     ? estado.empresas
         .map((e, i) => {
           const c = e.certificado;
+          const doEscritorio = e.certificado_usado === "escritorio";
           // validade em uma linha; titular no title; carimbo só quando vence em até 30 dias
-          let cert = `<span class="selo rejeitada">Sem certificado</span>`;
+          let cert = `<span class="selo rejeitada">${doEscritorio ? "Sem cert. do escritório" : "Sem certificado"}</span>`;
           if (c) {
             const d = c.dias_para_vencer;
             const carimbo =
@@ -43,7 +44,7 @@ export async function renderizarEmpresas() {
                 : d <= 30
                   ? `<span class="selo incerta">${d} ${d === 1 ? "dia" : "dias"}</span>`
                   : "";
-            cert = `<span class="dado">${esc(c.valido_ate)}</span> ${carimbo}`;
+            cert = `<span class="dado">${esc(c.valido_ate)}</span> ${carimbo}${seloCertificado(c)}`;
           }
           return `<tr>
             <td class="dado sec-2">${esc(e.cnpj_formatado)}</td>
@@ -54,7 +55,7 @@ export async function renderizarEmpresas() {
                 : ""
             }</td>
             <td class="dado sec-1">${esc(e.serie)}</td>
-            <td title="${esc(c ? `Titular: ${c.titular}` : "Importe o certificado A1 da empresa")}">${cert}</td>
+            <td title="${esc(dicaCertificado(e))}">${cert}</td>
             <td>${acoesLinha(
               [
                 { acao: "editar", texto: "Editar" },
@@ -69,6 +70,28 @@ export async function renderizarEmpresas() {
         })
         .join("")
     : linhaVazia(6, "Nenhuma empresa cadastrada.", { clicar: "#nova-empresa", texto: "Nova empresa" });
+}
+
+/** Dica das formas experimentais de certificado (spec 0005, R9). */
+const DICA_EXPERIMENTAL =
+  "Experimental: a consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.";
+
+/** Selo do certificado em uso: do escritório ou e-CPF próprio, ambos experimentais. */
+function seloCertificado(c) {
+  if (c.origem === "escritorio") return ` <span class="selo experimental" title="${esc(DICA_EXPERIMENTAL)}">Do escritório</span>`;
+  if (c.e_cpf) return ` <span class="selo experimental" title="${esc(DICA_EXPERIMENTAL)}">e-CPF · experimental</span>`;
+  return "";
+}
+
+function dicaCertificado(e) {
+  const c = e.certificado;
+  if (!c) {
+    return e.certificado_usado === "escritorio"
+      ? "A empresa usa o certificado do escritório, que não está cadastrado: importe-o em Configurações → Certificado do escritório"
+      : "Importe o certificado A1 da empresa";
+  }
+  const quem = c.origem === "escritorio" ? "Certificado do escritório" : "Titular";
+  return `${quem}: ${c.titular}${c.documento ? ` (${c.documento})` : ""}`;
 }
 
 $("#lista-empresas").addEventListener("click", (ev) => {
@@ -138,6 +161,7 @@ export function editarEmpresa(empresa) {
       telefone: empresa.telefone,
       email: empresa.email,
       chave_pix: empresa.chave_pix,
+      certificado_usado: empresa.certificado_usado,
     });
   }
   sincronizarIm();
@@ -170,16 +194,28 @@ export function editarEmpresa(empresa) {
       const motivo = msg.replace(/^chave PIX:\s*/i, "");
       throw new ErroCampo("chave_pix", motivo.charAt(0).toUpperCase() + motivo.slice(1));
     };
+    // A escolha do certificado é conferida no backend (exige o do escritório cadastrado); o erro vai para o campo.
+    const usado = d.certificado_usado;
+    const definirCertificado = (id) =>
+      chamar("definir_certificado_usado", { empresaId: id, usado }).catch((e) => {
+        throw new ErroCampo("certificado_usado", String(e));
+      });
     if (!empresa) {
+      // Antes de cadastrar, para a recusa não deixar a empresa criada com a opção errada.
+      if (usado === "escritorio" && !(await chamar("obter_certificado_escritorio"))) {
+        throw new ErroCampo("certificado_usado", "Importe antes o certificado do escritório em Configurações → Certificado do escritório.");
+      }
       const id = await chamar("cadastrar_empresa", { empresa: dados }).catch(naChave);
-      toast("Empresa cadastrada. Agora importe o certificado digital.");
+      if (usado === "escritorio") await definirCertificado(id);
+      toast(usado === "escritorio" ? "Empresa cadastrada, usando o certificado do escritório." : "Empresa cadastrada. Agora importe o certificado digital.");
       estado.empresa = { id };
       await carregarEmpresas();
       await renderizarEmpresas();
       const nova = estado.empresas.find((x) => x.id === id);
-      if (nova) setTimeout(() => importarCertificado(nova), 0);
+      if (nova && usado !== "escritorio") setTimeout(() => importarCertificado(nova), 0);
       return;
     }
+    if (usado !== empresa.certificado_usado) await definirCertificado(empresa.id);
     await chamar("atualizar_empresa", { empresaId: empresa.id, empresa: dados }).catch(naChave);
     toast(
       mudaEmissao
@@ -193,19 +229,27 @@ export function editarEmpresa(empresa) {
   });
 }
 
-export function importarCertificado(empresa) {
+/**
+ * Importa o certificado da empresa ou, com `empresa` nulo, o do escritório (spec 0005); `depois` roda
+ * depois de recarregar as empresas.
+ */
+export function importarCertificado(empresa, depois) {
   const dlg = $("#dlg-certificado");
   $("form", dlg).reset();
   pfxEscolhido = null;
-  $("#cert-empresa").textContent = `${empresa.nome} — ${empresa.cnpj_formatado}`;
+  $("#cert-empresa").textContent = empresa ? `${empresa.nome} — ${empresa.cnpj_formatado}` : "Certificado do escritório (procuração)";
+  $("#cert-escritorio-dica").hidden = !!empresa;
   abrirDialogo(dlg, $("#erro-certificado"), async (d, form) => {
     if (!pfxEscolhido) throw new ErroCampo("arquivo", "Escolha o arquivo do certificado.");
-    const info = await chamar("importar_certificado", { empresaId: empresa.id, pfx: pfxEscolhido, senha: d.senha });
+    const info = empresa
+      ? await chamar("importar_certificado", { empresaId: empresa.id, pfx: pfxEscolhido, senha: d.senha })
+      : await chamar("importar_certificado_escritorio", { pfx: pfxEscolhido, senha: d.senha });
     form.elements.senha.value = "";
     toast([`Certificado de ${info.titular} importado (válido até ${info.valido_ate}).`, ...info.avisos].join(" "));
     return async () => {
       await carregarEmpresas();
       await renderizarEmpresas();
+      await depois?.();
     };
   });
 }

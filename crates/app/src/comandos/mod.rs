@@ -13,6 +13,7 @@ pub(crate) mod dialogo;
 pub(crate) mod email;
 pub(crate) mod emissao;
 pub(crate) mod empresas;
+pub(crate) mod escritorio;
 pub(crate) mod imoveis;
 pub(crate) mod municipios;
 pub(crate) mod notas;

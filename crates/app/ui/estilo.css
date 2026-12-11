@@ -400,6 +400,8 @@ tbody tr.detalhe:hover { background: var(--papel); }
 .selo.substituida { background: transparent; color: var(--tinta-suave); }
 .selo.producao { background: var(--vermelho); border-color: var(--vermelho); color: var(--sobre-tinta); }
 .selo.homologacao { background: transparent; color: var(--amarelo); border-style: dashed; }
+/* Forma de certificado ainda sem confirmação real na Sefin (spec 0005, R9). */
+.selo.experimental { background: transparent; color: var(--caneta); border-style: dashed; }
 
 /* ---------- avisos ---------- */
 .aviso { display: flex; gap: var(--espaco-3); align-items: baseline; padding: calc(0.625rem * var(--densidade)) calc(0.875rem * var(--densidade)); border-radius: var(--raio-fino); margin-bottom: var(--espaco-3); border: 1px solid currentColor; }

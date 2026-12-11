@@ -50,7 +50,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: NT 004 e NT 009 pelo `xmllint` (`#[ignore]`), `<prest>` com o CNPJ da empresa
   - Verificar: `just test -p nfse-xml -- --ignored`
 
-- [ ] **T9** — Interface: certificado do escritório, opção por empresa, selos e alertas
+- [x] **T9** — Interface: certificado do escritório, opção por empresa, selos e alertas
   - Requisitos: R1, R2, R3, R7, R9, R10, R11
   - Arquivos: `crates/app/src/comandos/escritorio.rs` (novo), `comandos/empresas.rs`, `comandos/mod.rs`, `main.rs`, `ui/index.html`, `ui/js/configuracoes.js`, `empresas.js`, `navegacao.js`, `trava.js`, `ui/estilo.css`, `CHANGELOG.md`
   - Teste: CA19, conferência manual no app pelo usuário, com cópia do banco
@@ -66,3 +66,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o gerador (`nfse_cert::teste::PfxDeTeste`) monta o `TbsCertificate` e assina com o `rsa` direto, sem a feature `builder` do `x509-cert` (o perfil sem extensões padrão exige `hazmat`). A feature `teste` só liga `rsa/getrandom`; nenhuma dependência nova no `Cargo.lock`.
 - T5: as funções do escritório e da escolha ficaram no módulo novo `nfse-db/src/escritorio.rs`. Os nomes mudaram: `certificado_escolhido` devolve o `ResumoCertificado` (titular, documento e validade, sem o cofre) e substitui o `validade_certificado_escolhido` do plano; `abrir_certificado_escolhido` abre o `.pfx`; `certificado_escritorio` traz o resumo e as empresas que o usam. Nos vencimentos, o certificado próprio só alerta nas empresas em "próprio": o de uma empresa que usa o do escritório não é usado e alertaria à toa.
+- T9: a conferência manual do CA19 no app (`just run`, com uma cópia do banco) fica com o usuário. Os alertas de vencimento (`trava.js`, Configurações) não mudaram: o texto "Certificado do escritório (usado por N empresa(s))" já vem do banco. No cadastro de empresa nova em "do escritório", a tela confere antes se o certificado do escritório existe, para a recusa não deixar a empresa criada; a regra continua no `definir_certificado_usado`. Sai `Banco::certificado_resumo`, trocado por `certificado_escolhido`.

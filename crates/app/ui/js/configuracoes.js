@@ -3,6 +3,7 @@
 import { $, chamar, copiarTexto, esc, estado, invoke, mesPadrao, toast, vazio } from "./util.js";
 import { confirmar, encerrarSemVerificar, lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
 import { aparencia } from "./preferencias.js";
+import { importarCertificado } from "./empresas.js";
 
 export async function carregarConfiguracoes() {
   $("#ap-zoom").value = aparencia.zoom;
@@ -14,6 +15,7 @@ export async function carregarConfiguracoes() {
   await carregarLeiautes();
   await carregarDiagnostico();
   await carregarEmail();
+  await carregarCertificadoEscritorio();
   const venc = await invoke("certificados_vencendo", { dias: 60 });
   $("#lista-vencimentos").innerHTML = venc.length
     ? venc
@@ -25,6 +27,37 @@ export async function carregarConfiguracoes() {
     : `<tr><td class="vazio">Nenhum certificado vence nos próximos 60 dias.</td></tr>`;
   await carregarPendentes();
 }
+
+/** Cartão do certificado do escritório (spec 0005): titular, documento, validade e quem o usa. */
+async function carregarCertificadoEscritorio() {
+  const c = await chamar("obter_certificado_escritorio");
+  const quadro = $("#cert-escritorio");
+  $("#importar-cert-escritorio").textContent = c ? "Trocar" : "Importar";
+  $("#remover-cert-escritorio").hidden = !c;
+  if (!c) {
+    quadro.textContent = "Nenhum certificado do escritório cadastrado.";
+    return;
+  }
+  const situacao = c.dias_para_vencer < 0 ? " — vencido" : c.dias_para_vencer <= 30 ? ` — vence em ${c.dias_para_vencer} dia(s)` : "";
+  const uso = c.empresas.length
+    ? `Usado por ${c.empresas.length} empresa(s): ${c.empresas.join(", ")}.`
+    : "Nenhuma empresa o usa ainda.";
+  quadro.innerHTML = `<strong>${esc(c.titular)}</strong>${c.documento ? ` (${esc(c.documento)})` : ""}${c.e_cpf ? " · e-CPF" : ""},
+    válido até <span class="dado">${esc(c.valido_ate)}</span>${esc(situacao)}. ${esc(uso)}`;
+}
+
+$("#importar-cert-escritorio").addEventListener("click", () => importarCertificado(null, carregarCertificadoEscritorio));
+
+$("#remover-cert-escritorio").addEventListener("click", async () => {
+  if (!(await confirmar("Remover o certificado do escritório? Ele deixa de poder ser usado pelas empresas."))) return;
+  try {
+    await chamar("remover_certificado_escritorio");
+    toast("Certificado do escritório removido.");
+    await carregarCertificadoEscritorio();
+  } catch (e) {
+    toast(String(e), true);
+  }
+});
 
 async function carregarPendentes() {
   const lista = await invoke("pendentes");

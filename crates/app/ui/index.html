@@ -620,6 +620,17 @@
           </div>
         </div>
         <div class="cartao">
+          <h2>Certificado do escritório (procuração) <span class="selo experimental" title="A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.">Experimental</span></h2>
+          <p class="ajuda">e-CNPJ ou e-CPF A1 do escritório, para as empresas que outorgaram a ele procuração eletrônica no
+            Portal de Serviços da Receita (e-CAC), no serviço da NFS-e. Cada empresa escolhe o certificado em Empresas → Editar.
+            A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p>
+          <p id="cert-escritorio"></p>
+          <div class="com-botao linha-campo">
+            <button class="botao" id="importar-cert-escritorio">Importar</button>
+            <button class="botao perigo" id="remover-cert-escritorio" hidden>Remover</button>
+          </div>
+        </div>
+        <div class="cartao">
           <h2>Certificados vencendo (60 dias)</h2>
           <table><tbody id="lista-vencimentos"></tbody></table>
         </div>
@@ -679,6 +690,17 @@
           <div class="c6"><label for="tomador-bairro">Bairro</label><input id="tomador-bairro" name="bairro"></div>
         </div>
         <p class="ajuda">Se informar o endereço, preencha CEP, município, logradouro e bairro.</p>
+      </fieldset>
+      <fieldset class="bloco">
+        <legend>Certificado</legend>
+        <div class="grade">
+          <div class="c12"><label for="empresa-certificado-usado">Certificado usado</label><select id="empresa-certificado-usado" name="certificado_usado">
+            <option value="proprio">Próprio (e-CNPJ da empresa ou e-CPF do responsável)</option>
+            <option value="escritorio">Do escritório (procuração)</option></select>
+            <p class="ajuda"><span class="selo experimental">Experimental</span> "Do escritório" usa o certificado cadastrado em
+              Configurações, e a empresa precisa ter outorgado procuração eletrônica para ele no e-CAC, no serviço da NFS-e.
+              O e-CPF próprio também é experimental. A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p></div>
+        </div>
       </fieldset>
       <fieldset class="bloco">
         <legend>Contato</legend>
@@ -1195,6 +1217,8 @@
     <header class="dialogo-topo">
       <h2 id="titulo-dlg-certificado">Certificado digital A1</h2>
       <p class="ajuda" id="cert-empresa"></p>
+      <p class="ajuda" id="cert-escritorio-dica" hidden>e-CNPJ ou e-CPF A1 de qualquer documento: o escritório não precisa ser
+        empresa cadastrada. <span class="selo experimental">Experimental</span></p>
     </header>
     <div class="dialogo-corpo">
       <div class="grade">

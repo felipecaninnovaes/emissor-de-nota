@@ -8,7 +8,7 @@ use tauri::State;
 
 use nfse_core::modelo::{Ambiente, RegimeTributario};
 use nfse_core::{ChavePix, Cnpj};
-use nfse_db::empresas::{Exclusao, NovaEmpresa};
+use nfse_db::empresas::{CertificadoUsado, Exclusao, NovaEmpresa};
 use nfse_db::transferencia;
 
 use super::comum::{R, emissor, exigir_cofre, texto, vazio_para_none};
@@ -31,6 +31,9 @@ pub struct EmpresaDto {
     email: Option<String>,
     chave_pix: Option<String>,
     conferir_numeracao: bool,
+    /// "proprio" ou "escritorio" (spec 0005, R2).
+    certificado_usado: &'static str,
+    /// O certificado em uso: o próprio ou o do escritório, conforme `certificado_usado`.
     certificado: Option<CertificadoDto>,
 }
 
@@ -39,6 +42,12 @@ pub struct CertificadoDto {
     titular: String,
     valido_ate: String,
     dias_para_vencer: i64,
+    /// "proprio" ou "escritorio".
+    origem: &'static str,
+    /// "CNPJ 11.222.333/0001-81" ou "CPF 529.982.247-25"; vazio em certificado importado antes da 0005.
+    documento: Option<String>,
+    /// e-CPF: experimental, como o certificado do escritório (R9).
+    e_cpf: bool,
 }
 
 #[tauri::command]
@@ -48,13 +57,16 @@ pub async fn listar_empresas(estado: State<'_, Estado>) -> R<Vec<EmpresaDto>> {
     for e in estado.banco()?.empresas().await.map_err(texto)? {
         let certificado = estado
             .banco()?
-            .certificado_resumo(e.id)
+            .certificado_escolhido(e.id)
             .await
             .map_err(texto)?
-            .map(|(titular, ate)| CertificadoDto {
-                titular,
-                valido_ate: ate.format("%d/%m/%Y").to_string(),
-                dias_para_vencer: (ate - Utc::now()).num_days(),
+            .map(|c| CertificadoDto {
+                e_cpf: c.e_cpf(),
+                origem: c.origem.como_texto(),
+                documento: c.documento.as_ref().map(ToString::to_string),
+                valido_ate: c.valido_ate.format("%d/%m/%Y").to_string(),
+                dias_para_vencer: (c.valido_ate - Utc::now()).num_days(),
+                titular: c.titular,
             });
         lista.push(EmpresaDto {
             id: e.id,
@@ -72,6 +84,7 @@ pub async fn listar_empresas(estado: State<'_, Estado>) -> R<Vec<EmpresaDto>> {
             email: e.email,
             chave_pix: e.chave_pix.map(String::from),
             conferir_numeracao: e.conferir_numeracao,
+            certificado_usado: e.certificado_usado.como_texto(),
             certificado,
         });
     }
@@ -166,6 +179,19 @@ impl CertificadoImportadoDto {
             avisos: importado.avisos,
         }
     }
+}
+
+/// Certificado que a empresa usa na Sefin: "proprio" ou "escritorio" (spec 0005, R2). "escritorio" é
+/// recusado sem o certificado do escritório cadastrado.
+#[tauri::command]
+pub async fn definir_certificado_usado(estado: State<'_, Estado>, empresa_id: i64, usado: String) -> R<()> {
+    exigir_cofre(&estado).await?;
+    let usado: CertificadoUsado = usado.parse().map_err(texto)?;
+    estado
+        .banco()?
+        .definir_certificado_usado(empresa_id, usado)
+        .await
+        .map_err(texto)
 }
 
 /// Exclui a empresa (sem notas) ou arquiva (com notas); devolve a mensagem para o operador.

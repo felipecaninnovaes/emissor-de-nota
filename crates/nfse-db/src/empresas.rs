@@ -548,15 +548,6 @@ impl Banco {
         Ok(CertificadoA1::carregar(&pfx, senha)?)
     }
 
-    /// Titular e validade do certificado ativo (sem abrir o cofre).
-    pub async fn certificado_resumo(&self, empresa_id: i64) -> Resultado<Option<(String, DateTime<Utc>)>> {
-        let linha = sqlx::query("SELECT titular, valido_ate FROM certificado WHERE empresa_id = ? AND ativo = 1")
-            .bind(empresa_id)
-            .fetch_optional(self.pool())
-            .await?;
-        linha.map(|r| Ok((r.get(0), data(r.get(1))?))).transpose()
-    }
-
     /// Troca a validade gravada do certificado ativo, para os testes simularem um certificado vencido
     /// (a conferência lê estas datas, não o `.pfx`).
     #[cfg(any(test, feature = "teste"))]

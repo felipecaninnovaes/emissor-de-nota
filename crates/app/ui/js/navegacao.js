@@ -128,22 +128,27 @@ async function trocarEmpresa(empresa) {
   // validade curta no cabeçalho; carimbo quando pede atenção; o texto completo fica no title
   const c = empresa.certificado;
   const d = c?.dias_para_vencer;
+  // O certificado em uso pode ser o do escritório (spec 0005): o title diz qual é.
+  const qual = c?.origem === "escritorio" ? "Certificado do escritório" : "Certificado";
   if (!c) {
     info.className = "selo rejeitada";
     info.textContent = "Sem certificado";
-    info.title = "Importe o certificado A1 da empresa em Empresas.";
+    info.title =
+      empresa.certificado_usado === "escritorio"
+        ? "A empresa usa o certificado do escritório: importe-o em Configurações."
+        : "Importe o certificado A1 da empresa em Empresas.";
   } else if (d < 0) {
     info.className = "selo rejeitada";
     info.textContent = "Cert. vencido";
-    info.title = `O certificado venceu em ${c.valido_ate}.`;
+    info.title = `${qual} venceu em ${c.valido_ate}.`;
   } else if (d <= 30) {
     info.className = "selo incerta";
     info.textContent = `Cert. ${d} ${d === 1 ? "dia" : "dias"}`;
-    info.title = `Certificado válido até ${c.valido_ate} — faltam ${d} ${d === 1 ? "dia" : "dias"}.`;
+    info.title = `${qual} válido até ${c.valido_ate} — faltam ${d} ${d === 1 ? "dia" : "dias"}.`;
   } else {
     info.className = "cert-ok dado";
     info.textContent = `cert. até ${c.valido_ate}`;
-    info.title = `Certificado válido até ${c.valido_ate}.`;
+    info.title = `${qual} válido até ${c.valido_ate}.`;
   }
   // Outra empresa: formulário limpo. A mesma recarregada (cadastro, certificado ou numeração
   // corrigidos, às vezes a partir de uma rejeição) mantém o que foi digitado; só a revisão é refeita.
