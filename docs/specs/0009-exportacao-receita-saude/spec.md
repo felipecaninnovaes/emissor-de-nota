@@ -1,9 +1,9 @@
 # 0009 — Exportação para o Receita Saúde (Carnê-Leão)
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe
 - **Data:** 2026-12-11
-- **ADRs relacionados:** avaliar no `/plan` se o beneficiário no grupo `dest` da DPS pede ADR
+- **ADRs relacionados:** [0021](../../decisoes/0021-destinatario-e-receita-saude.md)
 
 ## Contexto e problema
 A partir de 01/01/2027, o profissional de saúde que atende como pessoa física passa a emitir NFS-e com o CNPJ técnico (LC 214/2025), que o emissor já suporta. Ele continua obrigado a emitir os recibos do Receita Saúde, que registram o pagamento para o Imposto de Renda (Carnê-Leão). Os dois sistemas convivem: a nota documenta o serviço (IBS/CBS, ISS) e o recibo, o rendimento da pessoa física.

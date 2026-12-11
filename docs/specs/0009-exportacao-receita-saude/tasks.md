@@ -123,7 +123,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: conversão dos DTOs da prévia em `comandos::receita_saude::testes`. Diálogo conferido no app (pasta, prévia, sobrescrita).
   - Verificar: `just check` e `just run` em Homologação
 
-- [ ] **T11** — Documentação e fechamento da spec
+- [x] **T11** — Documentação e fechamento da spec
   - Requisitos: todos (documentação)
   - Arquivos:
     - `CHANGELOG.md` (`## Não publicado`);
@@ -137,3 +137,5 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T5: as funções de banco do Receita Saúde (`registrar_pagamento`, `pago_em`, `data_pagamento_da_nfse` e, nas próximas tarefas, as da T7 e da T8) ficam num módulo novo, `crates/nfse-db/src/receita_saude.rs`, e não em `dps.rs`, que já é grande.
+- T8: a prévia não tem um item separado "acima do teto" além dos de fora: o motivo `AcimaDoTeto` entra na lista das notas de fora, como os demais do R9. Nota em situação sem NFS-e válida (encerrada, por exemplo) não aparece na prévia.
+- T10: o diálogo da exportação fica em `ui/js/receita_saude.js` e recebe de `notas.js` a função que recarrega a lista, para não haver import circular entre os dois módulos.
