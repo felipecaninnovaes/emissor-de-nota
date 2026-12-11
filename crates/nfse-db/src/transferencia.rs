@@ -474,14 +474,19 @@ impl Banco {
                     )));
                 }
                 let descricao = vazio(&r.descricao);
+                // O beneficiário (pelo CPF) também identifica a recorrência: a mesma tomadora paga
+                // as sessões de dois filhos, uma recorrência para cada um (spec 0009).
+                let cpf_beneficiario = r.beneficiario.as_ref().map(|b| b.cpf.as_str().to_owned());
                 let existente: Option<i64> = sqlx::query(
                     "SELECT id FROM recorrencia WHERE empresa_id = ? AND ativa = 1 AND pessoa_id IS ?
-                         AND servico_id = ? AND descricao IS ? ORDER BY id LIMIT 1",
+                         AND servico_id = ? AND descricao IS ?
+                         AND json_extract(beneficiario_json, '$.cpf') IS ? ORDER BY id LIMIT 1",
                 )
                 .bind(empresa_id)
                 .bind(pessoa_id)
                 .bind(servico_id)
                 .bind(&descricao)
+                .bind(&cpf_beneficiario)
                 .fetch_optional(&mut *tx)
                 .await?
                 .map(|l| l.get(0));
@@ -965,6 +970,61 @@ mod testes {
             destino.empresa(importada.id).await.unwrap().receita_saude,
             dados.receita_saude
         );
+    }
+
+    #[tokio::test]
+    async fn recorrencias_que_so_diferem_no_beneficiario_continuam_separadas() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let mut dados = nova_empresa();
+        dados.receita_saude = Some(crate::empresas::testes::psicologo());
+        banco.atualizar_empresa(empresa.id, &dados).await.unwrap();
+        let servico_id = crate::recorrencias::testes::servico(&banco, empresa.id, Some("180")).await;
+        let pessoa = crate::recorrencias::testes::tomador_pf(&banco, empresa.id).await;
+        let filho = |cpf: &str, nome: &str| nfse_core::modelo::Destinatario {
+            cpf: nfse_core::Cpf::parse(cpf).unwrap(),
+            nome: nome.into(),
+        };
+        for b in [
+            filho("11144477735", "PRIMEIRO FILHO"),
+            filho("93541134780", "SEGUNDO FILHO"),
+        ] {
+            banco
+                .salvar_recorrencia(&Recorrencia {
+                    id: None,
+                    empresa_id: empresa.id,
+                    tomador: Some(pessoa),
+                    servico_id,
+                    valor: None,
+                    descricao: None,
+                    informacoes_complementares: None,
+                    obra: None,
+                    beneficiario: Some(b),
+                })
+                .await
+                .unwrap();
+        }
+        let mut pacote = banco.exportar_empresas(&[empresa.id]).await.unwrap();
+        let cnpj = pacote.empresas[0].cnpj.clone();
+        let destino = Banco::em_memoria().await.unwrap();
+        let nomes = async |destino: &Banco| {
+            let id = destino.empresas().await.unwrap()[0].id;
+            let mut nomes: Vec<String> = destino
+                .recorrencias(Some(id), "2027-10")
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|r| r.recorrencia.beneficiario.unwrap().nome)
+                .collect();
+            nomes.sort();
+            nomes
+        };
+        destino.importar_empresas(&pacote, &[cnpj.clone()]).await.unwrap();
+        assert_eq!(nomes(&destino).await, ["PRIMEIRO FILHO", "SEGUNDO FILHO"]);
+
+        // De novo, com o nome corrigido: atualiza a mesma recorrência, sem duplicar.
+        pacote.empresas[0].recorrencias[0].beneficiario.as_mut().unwrap().nome = "PRIMEIRO FILHO JR".into();
+        destino.importar_empresas(&pacote, &[cnpj]).await.unwrap();
+        assert_eq!(nomes(&destino).await, ["PRIMEIRO FILHO JR", "SEGUNDO FILHO"]);
     }
 
     #[tokio::test]
