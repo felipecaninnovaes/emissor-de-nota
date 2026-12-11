@@ -782,7 +782,8 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         .unwrap_or(0);
 
     let tomador = filho(dps, "toma").map(|t| parte(t, &municipios));
-    let destinatario = match ibscbs_dps.and_then(|i| filho(i, "dest")) {
+    // NT 009: `dest` em infDPS, depois de `indDest`; NT 004: dentro de IBSCBS.
+    let destinatario = match filho(dps, "dest").or_else(|| ibscbs_dps.and_then(|i| filho(i, "dest"))) {
         Some(d) => Destinatario::Outro(parte(d, &municipios)),
         None if tomador.is_some() => Destinatario::ProprioTomador,
         None => Destinatario::NaoIdentificado,

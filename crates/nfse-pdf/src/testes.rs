@@ -9,6 +9,29 @@ fn fontes() -> Fontes {
 }
 
 #[test]
+fn destinatario_da_nt009_em_inf_dps_e_da_nt004_em_ibscbs() {
+    // Spec 0009: o beneficiário vai no `dest`, numa posição em cada leiaute.
+    let dest = "<indDest>1</indDest><dest><CPF>11144477735</CPF><xNome>MARIA DE TESTE</xNome></dest>";
+    let nt009 = NFSE.replacen("</toma>", &format!("</toma>{dest}"), 1);
+    let nt004 = NFSE.replacen(
+        "</valores></infDPS>",
+        &format!(
+            "</valores><IBSCBS><finNFSe>0</finNFSe><indFinal>0</indFinal><cIndOp>030101</cIndOp>{dest}\
+             <valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS>"
+        ),
+        1,
+    );
+    for xml in [nt009, nt004] {
+        let d = dados::ler(&xml).unwrap();
+        let Destinatario::Outro(dest) = &d.destinatario else {
+            panic!("sem destinatário: {:?}", d.destinatario)
+        };
+        assert_eq!(dest.documento, "111.444.777-35");
+        assert_eq!(dest.nome, "MARIA DE TESTE");
+    }
+}
+
+#[test]
 fn le_os_campos_da_nfse() {
     let d = dados::ler(NFSE).unwrap();
     assert_eq!(d.chave, "35111022211222333000181000000000007726107413634280");

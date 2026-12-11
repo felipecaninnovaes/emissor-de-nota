@@ -419,9 +419,6 @@ pub struct IbsCbs {
     pub consumo_pessoal: Option<bool>,
     /// `cIndOp`, 6 dígitos.
     pub indicador_operacao: String,
-    /// `indDest`: `false` = o destinatário é o próprio tomador (0).
-    #[serde(default)]
-    pub destinatario_diferente_do_tomador: bool,
     /// `CST`, 3 dígitos.
     pub cst: String,
     /// `cClassTrib`, 6 dígitos.
@@ -477,6 +474,17 @@ pub struct Substituicao {
     pub descricao_motivo: Option<String>,
 }
 
+/// `dest`: destinatário do serviço quando não é o tomador (o paciente atendido, por exemplo).
+/// Com ele, `indDest` = 1 (ADR 0021). Só pessoa física: o grupo do leiaute aceita também CNPJ,
+/// NIF e endereço, ainda não modelados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Destinatario {
+    /// `dest/CPF`
+    pub cpf: Cpf,
+    /// `dest/xNome`
+    pub nome: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Dps {
     pub ambiente: Ambiente,
@@ -498,6 +506,8 @@ pub struct Dps {
     pub prestador: Prestador,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tomador: Option<Tomador>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destinatario: Option<Destinatario>,
     pub servico: Servico,
     pub valores: Valores,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -594,6 +604,8 @@ impl Dps {
                 v.texto_xsd("tomador.endereco.bairro", &e.bairro, 1, 60);
             }
         }
+
+        self.validar_destinatario(&mut v);
 
         let s = &self.servico;
         v.digitos("servico.municipio_prestacao", &s.municipio_prestacao, 7, 7);
@@ -698,6 +710,29 @@ impl Dps {
         self.validar_ibs_cbs(&mut v);
         self.validar_locacao(&mut v);
         v.erros
+    }
+
+    /// Grupo `dest` (spec 0009, R5). As mensagens citam o campo, nunca o CPF (dado de saúde).
+    fn validar_destinatario(&self, v: &mut Validador) {
+        let Some(d) = &self.destinatario else { return };
+        v.texto("destinatario.nome", &d.nome, 1, 150);
+        match &self.tomador {
+            None => v.erro(
+                "destinatario",
+                "nota sem tomador não tem beneficiário; informe o tomador ou tire o beneficiário",
+            ),
+            Some(t) if t.documento == Documento::Cpf(d.cpf.clone()) => v.erro(
+                "destinatario.cpf",
+                "o beneficiário é o próprio tomador; deixe o beneficiário em branco",
+            ),
+            Some(_) => {}
+        }
+        if self.leiaute == LeiauteDps::Nt004 && self.ibs_cbs.is_none() {
+            v.erro(
+                "destinatario",
+                "no leiaute NT 004 o beneficiário só vai na nota com IBS/CBS; preencha o grupo no cadastro do serviço",
+            );
+        }
     }
 
     /// Grupo `IBSCBS`: obrigatório para o regime regular desde 08/2026.
@@ -1133,7 +1168,6 @@ pub(crate) mod testes {
         dps.ibs_cbs = Some(IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "100301".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
@@ -1151,7 +1185,6 @@ pub(crate) mod testes {
             dps.ibs_cbs = Some(IbsCbs {
                 consumo_pessoal: None,
                 indicador_operacao: "030101".into(),
-                destinatario_diferente_do_tomador: false,
                 cst: cst.into(),
                 classificacao_tributaria: class.into(),
                 governamental: None,
@@ -1165,8 +1198,86 @@ pub(crate) mod testes {
         assert!(!ibs("000", "999999"), "código fora da tabela não bloqueia");
     }
 
+    fn com_beneficiario(mut dps: Dps) -> Dps {
+        dps.destinatario = Some(Destinatario {
+            cpf: Cpf::parse("11144477735").unwrap(),
+            nome: "MARIA DE TESTE".into(),
+        });
+        dps
+    }
+
+    #[test]
+    fn destinatario_exige_tomador_cpf_distinto_e_ibscbs_na_nt004() {
+        let erros_do_destinatario = |dps: &Dps| -> Vec<String> {
+            dps.validar()
+                .into_iter()
+                .filter(|e| e.starts_with("destinatario"))
+                .collect()
+        };
+        let dps = com_beneficiario(dps_exemplo());
+        assert_eq!(erros_do_destinatario(&dps), Vec::<String>::new());
+
+        let mut sem_nome = dps.clone();
+        sem_nome.destinatario.as_mut().unwrap().nome = "  ".into();
+        assert!(!erros_do_destinatario(&sem_nome).is_empty());
+        let mut nome_longo = dps.clone();
+        nome_longo.destinatario.as_mut().unwrap().nome = "A".repeat(151);
+        assert!(!erros_do_destinatario(&nome_longo).is_empty());
+
+        let mut mesmo_cpf = dps.clone();
+        mesmo_cpf.tomador.as_mut().unwrap().documento = Documento::Cpf(Cpf::parse("11144477735").unwrap());
+        assert!(
+            erros_do_destinatario(&mesmo_cpf)
+                .iter()
+                .any(|e| e.starts_with("destinatario.cpf:")),
+            "{:?}",
+            mesmo_cpf.validar()
+        );
+
+        let mut sem_tomador = dps.clone();
+        sem_tomador.tomador = None;
+        assert!(!erros_do_destinatario(&sem_tomador).is_empty());
+
+        // NT 004: o `dest` só existe dentro de IBSCBS.
+        let mut nt004 = dps.clone();
+        nt004.leiaute = LeiauteDps::Nt004;
+        nt004.ibs_cbs = None;
+        assert!(!erros_do_destinatario(&nt004).is_empty());
+        nt004.ibs_cbs = Some(IbsCbs {
+            consumo_pessoal: None,
+            indicador_operacao: "030101".into(),
+            cst: "000".into(),
+            classificacao_tributaria: "000001".into(),
+            governamental: None,
+            imovel: None,
+            bens_moveis: Vec::new(),
+        });
+        assert_eq!(erros_do_destinatario(&nt004), Vec::<String>::new());
+    }
+
+    #[test]
+    fn json_antigo_com_o_indicador_de_destinatario_continua_legivel() {
+        let mut json: serde_json::Value = serde_json::to_value(dps_exemplo()).unwrap();
+        json["ibs_cbs"] = serde_json::json!({
+            "indicador_operacao": "030101",
+            "destinatario_diferente_do_tomador": false,
+            "cst": "000",
+            "classificacao_tributaria": "000001"
+        });
+        let dps: Dps = serde_json::from_value(json).unwrap();
+        assert!(dps.ibs_cbs.is_some());
+        assert_eq!(dps.destinatario, None);
+    }
+
     #[test]
     fn json_ida_e_volta() {
+        let dps = com_beneficiario(dps_exemplo());
+        let json = serde_json::to_string(&dps).unwrap();
+        assert_eq!(serde_json::from_str::<Dps>(&json).unwrap(), dps);
+    }
+
+    #[test]
+    fn json_ida_e_volta_sem_beneficiario() {
         let dps = dps_exemplo();
         let json = serde_json::to_string_pretty(&dps).unwrap();
         assert_eq!(serde_json::from_str::<Dps>(&json).unwrap(), dps);

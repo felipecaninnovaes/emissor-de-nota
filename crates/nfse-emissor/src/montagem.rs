@@ -451,6 +451,7 @@ pub fn montar_dps(
             regime: empresa.regime.clone(),
         },
         tomador: tomador.map(|t| t.tomador.clone()),
+        destinatario: None,
         servico: ServicoDps {
             municipio_prestacao: pedido
                 .local_prestacao

@@ -404,7 +404,6 @@ mod testes {
         s.tributacao.ibs_cbs = Some(IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "020101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200027".into(),
             governamental: None,

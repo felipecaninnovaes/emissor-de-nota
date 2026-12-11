@@ -321,7 +321,6 @@ fn linha(numero: usize, campos: &BTreeMap<ColunaServico, String>) -> LinhaServic
         Some(IbsCbs {
             consumo_pessoal,
             indicador_operacao: indicador.unwrap_or_default(),
-            destinatario_diferente_do_tomador: false,
             cst,
             classificacao_tributaria: classificacao.unwrap_or_else(|| "000001".into()),
             governamental: None,
@@ -516,7 +515,6 @@ mod testes {
         s.servico.tributacao.ibs_cbs = Some(IbsCbs {
             consumo_pessoal: Some(true),
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,

@@ -8,7 +8,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: — (documento)
   - Verificar: `just check`
 
-- [ ] **T2** — `Destinatario` no `Dps`, grupo `dest` nos dois leiautes e DANFSe
+- [x] **T2** — `Destinatario` no `Dps`, grupo `dest` nos dois leiautes e DANFSe
   - Requisitos: R4, R5 (regras estruturais)
   - Arquivos:
     - `crates/nfse-core/src/modelo.rs` (`Destinatario`, `Dps::destinatario`, fim de `IbsCbs::destinatario_diferente_do_tomador`, regras em `Dps::validar`);

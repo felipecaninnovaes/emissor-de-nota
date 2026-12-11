@@ -79,11 +79,17 @@ fn imovel(x: &mut Xml, im: &Imovel) {
     x.fechar("imovel");
 }
 
-/// `indDest`: 1 quando o destinatário não é o tomador; 0 também quando a DPS não tem IBSCBS.
-fn indicador_destinatario(dps: &Dps) -> &'static str {
-    match &dps.ibs_cbs {
-        Some(i) if i.destinatario_diferente_do_tomador => "1",
-        _ => "0",
+/// `indDest` e, quando o destinatário não é o tomador, o grupo `dest` logo depois (ADR 0021).
+fn destinatario(x: &mut Xml, dps: &Dps) {
+    match &dps.destinatario {
+        None => x.campo("indDest", "0"),
+        Some(d) => {
+            x.campo("indDest", "1");
+            x.abrir("dest");
+            x.campo("CPF", d.cpf.as_str());
+            x.campo("xNome", &d.nome);
+            x.fechar("dest");
+        }
     }
 }
 
@@ -146,9 +152,9 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
         x.fechar("toma");
     }
     // NT 009 (esquemas de 24/11/2026): indDest saiu do grupo IBSCBS e é obrigatório em infDPS,
-    // mesmo sem IBSCBS (optante do Simples até 2026); sem o grupo, o destinatário é o tomador (0).
+    // mesmo sem IBSCBS (optante do Simples até 2026), e o `dest` vem logo depois.
     if nt009 {
-        x.campo("indDest", indicador_destinatario(dps));
+        destinatario(&mut x, dps);
     }
 
     let s = &dps.servico;
@@ -285,8 +291,9 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
                 x.fechar("bensMoveis");
             }
         }
+        // NT 004: `indDest` e `dest` dentro de IBSCBS; `Dps::validar` recusa o beneficiário sem o grupo.
         if !nt009 {
-            x.campo("indDest", indicador_destinatario(dps));
+            destinatario(&mut x, dps);
         }
         x.abrir("valores");
         x.abrir("trib");
@@ -336,7 +343,6 @@ mod testes {
         dps.ibs_cbs = Some(IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "020101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200027".into(),
             governamental: None,
@@ -491,7 +497,6 @@ mod testes {
         let mut ibs = IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200029".into(),
             governamental: None,
@@ -516,35 +521,72 @@ mod testes {
         );
     }
 
-    #[test]
-    fn ind_dest_fica_em_inf_dps_na_nt009_e_em_ibscbs_na_nt004() {
-        use nfse_core::modelo::IbsCbs;
-        let mut dps = exemplo();
-        dps.ibs_cbs = Some(IbsCbs {
+    /// Nota com beneficiário (spec 0009): tomador pessoa física e o paciente no `dest`.
+    fn com_beneficiario(mut dps: Dps) -> Dps {
+        dps.tomador.as_mut().unwrap().documento = Documento::Cpf(nfse_core::Cpf::parse("52998224725").unwrap());
+        dps.destinatario = Some(nfse_core::modelo::Destinatario {
+            cpf: nfse_core::Cpf::parse("11144477735").unwrap(),
+            nome: "JOÃO DE TESTE".into(),
+        });
+        dps
+    }
+
+    fn ibs_cbs_saude() -> nfse_core::modelo::IbsCbs {
+        nfse_core::modelo::IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: true,
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
             imovel: None,
             bens_moveis: Vec::new(),
-        });
+        }
+    }
+
+    #[test]
+    fn dest_vem_depois_do_ind_dest_em_inf_dps_na_nt009_e_em_ibscbs_na_nt004() {
+        let dest = "<indDest>1</indDest><dest><CPF>11144477735</CPF><xNome>JOÃO DE TESTE</xNome></dest>";
+        let mut dps = com_beneficiario(exemplo());
         let (xml, _) = gerar_dps(&dps).unwrap();
-        assert!(xml.contains("</toma><indDest>1</indDest><serv>"), "{xml}");
+        assert!(xml.contains(&format!("</toma>{dest}<serv>")), "{xml}");
         assert_eq!(xml.matches("<indDest>").count(), 1, "{xml}");
 
-        dps.tomador = None;
+        // Com IBSCBS, na NT 009 o `dest` continua em infDPS.
+        dps.ibs_cbs = Some(ibs_cbs_saude());
         let (xml, _) = gerar_dps(&dps).unwrap();
-        assert!(xml.contains("</prest><indDest>1</indDest><serv>"), "{xml}");
+        assert!(xml.contains(&format!("</toma>{dest}<serv>")), "{xml}");
+        assert_eq!(xml.matches("<dest>").count(), 1, "{xml}");
 
         dps.leiaute = LeiauteDps::Nt004;
         let (xml, _) = gerar_dps(&dps).unwrap();
         assert!(
-            xml.contains("<cIndOp>030101</cIndOp><indDest>1</indDest><valores>"),
+            xml.contains(&format!("<cIndOp>030101</cIndOp>{dest}<valores>")),
             "{xml}"
         );
-        assert!(xml.contains("</prest><serv>"), "{xml}");
+        assert!(xml.contains("</toma><serv>"), "{xml}");
+    }
+
+    #[test]
+    fn sem_beneficiario_ind_dest_e_zero_e_nao_ha_dest() {
+        let mut dps = exemplo();
+        dps.ibs_cbs = Some(ibs_cbs_saude());
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(xml.contains("</toma><indDest>0</indDest><serv>"), "{xml}");
+        dps.leiaute = LeiauteDps::Nt004;
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(
+            xml.contains("<cIndOp>030101</cIndOp><indDest>0</indDest><valores>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("<dest>"), "{xml}");
+    }
+
+    #[test]
+    fn beneficiario_invalido_nao_gera_xml() {
+        let mut dps = com_beneficiario(exemplo());
+        dps.leiaute = LeiauteDps::Nt004;
+        let erro = gerar_dps(&dps).unwrap_err();
+        assert!(erro.0.iter().any(|e| e.starts_with("destinatario")), "{:?}", erro.0);
     }
 
     /// A Produção Restrita (NT 009) só aceita a versão 1.02 (E1235 no `TVerNFSe` com a 1.01); a
@@ -607,7 +649,6 @@ mod testes {
         ente_publico.ibs_cbs = Some(nfse_core::modelo::IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200029".into(),
             governamental: Some(nfse_core::modelo::OperacaoGovernamental {
@@ -699,13 +740,15 @@ mod testes {
         nao_optante.ibs_cbs = Some(nfse_core::modelo::IbsCbs {
             consumo_pessoal: Some(false),
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "000".into(),
             classificacao_tributaria: "000001".into(),
             governamental: None,
             imovel: None,
             bens_moveis: Vec::new(),
         });
+        // Beneficiário (spec 0009, CA9): nos dois leiautes só com IBSCBS; sem ele, só na NT 009 (abaixo).
+        let mut beneficiario = com_beneficiario(exemplo());
+        beneficiario.ibs_cbs = Some(ibs_cbs_saude());
         let mut nao_optante_com_retencoes = nao_optante.clone();
         nao_optante_com_retencoes.valores.federais.retencao_irrf = valor(2_250);
         nao_optante_com_retencoes.valores.federais.retencao_csll = valor(6_975);
@@ -735,6 +778,7 @@ mod testes {
             descontos,
             nao_optante,
             nao_optante_com_retencoes,
+            beneficiario,
         ];
         // Só pacotes de Produção Restrita: o de Produção (09/02/2026) tem o padrão da série com
         // `^...$`, que em XSD são literais, e recusa qualquer série.
@@ -803,6 +847,8 @@ mod testes {
             noventa_e_nove,
             cem_por_cento,
             locacao_bens_moveis(),
+            // Beneficiário sem IBSCBS (optante do Simples): o `dest` em infDPS só existe na NT 009.
+            com_beneficiario(exemplo()),
         ];
         for (i, dps) in locacoes.iter().enumerate() {
             let (xml, id) = gerar_dps(dps).unwrap();
@@ -840,7 +886,6 @@ mod testes {
         dps.ibs_cbs = Some(IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "030101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200029".into(),
             governamental: None,

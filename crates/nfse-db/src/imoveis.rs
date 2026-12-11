@@ -310,7 +310,6 @@ pub(crate) mod testes {
         let ibs_cbs = modelo.ibs_cbs.get_or_insert_with(|| nfse_core::modelo::IbsCbs {
             consumo_pessoal: None,
             indicador_operacao: "020101".into(),
-            destinatario_diferente_do_tomador: false,
             cst: "200".into(),
             classificacao_tributaria: "200027".into(),
             governamental: None,
