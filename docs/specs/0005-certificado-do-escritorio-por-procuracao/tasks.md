@@ -2,7 +2,7 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
-- [ ] **T1** — ADR 0021: certificado do escritório e e-CPF próprio
+- [x] **T1** — ADR 0021: certificado do escritório e e-CPF próprio
   - Requisitos: R2, R3, R11
   - Arquivos: `docs/decisoes/0021-certificado-do-escritorio-e-ecpf.md` (via `/adr`)
   - Teste: — (documento)

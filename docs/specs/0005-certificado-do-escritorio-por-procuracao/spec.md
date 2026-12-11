@@ -3,7 +3,7 @@
 - **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
 - **Data:** 2026-12-02 (revista em 2026-12-11)
-- **ADRs relacionados:** [0009](../../decisoes/0009-certificado-a1-e-senha-mestra.md) (certificado A1 e senha mestra); pede ADR novo (ver Questões em aberto)
+- **ADRs relacionados:** [0009](../../decisoes/0009-certificado-a1-e-senha-mestra.md) (certificado A1 e senha mestra); [0021](../../decisoes/0021-certificado-do-escritorio-e-ecpf.md) (certificado do escritório e e-CPF)
 
 ## Contexto e problema
 Hoje cada empresa precisa do próprio e-CNPJ A1: `importar_certificado` recusa um `.pfx` cuja raiz de CNPJ não seja a da empresa (`InfoCertificado::pertence_a`; matriz e filiais, de mesma raiz, já são aceitas). A emissão usa `certificado_ativo(empresa_id)` para o mTLS e para assinar a DPS. Isso gera dois problemas:
@@ -104,10 +104,11 @@ Cada critério vira pelo menos um teste.
 ## Questões em aberto
 - [ ] `GET /dps/{id}` aceita o certificado do procurador ou o e-CPF do responsável? (FAQ 26.4 não cita procuração.) Resolve-se no teste real do R9.
 - [ ] Cancelamento assinado por e-CPF: a Sefin aceita `CNPJAutor` com o CNPJ da empresa, ou exige `CPFAutor` com o CPF de quem assina? (Relato em fórum de erro no "CNPJ Autor" em 04/11/2026.) Resolve-se no teste real do R9; se exigir, a spec muda antes de mexer no XML.
-- [ ] Registrar em ADR, no `/plan`, a decisão "um certificado do escritório, escolha explícita por empresa, sem troca automática; e-CPF aceito como certificado próprio sem conferir o vínculo".
+- [x] Registrar em ADR, no `/plan`, a decisão "um certificado do escritório, escolha explícita por empresa, sem troca automática; e-CPF aceito como certificado próprio sem conferir o vínculo".
 
 ## Histórico de mudanças
 | Data | Mudança | Motivo |
 |---|---|---|
 | 2026-12-02 | Criação | FAQ NFS-e v1.5 liberou procuração eletrônica nas APIs |
 | 2026-12-11 | e-CPF aceito no certificado do escritório (R1) e como certificado próprio (R11); conferências da 0008 pelo certificado escolhido (R12); E0718 por tipo de certificado (R6); R9 cobre o e-CPF; questão do `CNPJAutor` no cancelamento | Pedido do usuário: profissionais com e-CPF emitindo pelas empresas; spec 0008 implementada depois do rascunho; pesquisa de 11/12 |
+| 2026-12-11 | Link para o ADR 0021 e questão do ADR fechada; requisitos sem mudança | T1 do plano |
