@@ -10,6 +10,7 @@ pub mod cofre;
 pub mod dps;
 pub mod emails;
 pub mod empresas;
+pub mod escritorio;
 pub mod imoveis;
 pub mod importacoes;
 pub mod nuvem;
@@ -195,13 +196,13 @@ impl Banco {
 pub(crate) async fn auditar_em(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     acao: &str,
-    empresa_id: i64,
+    empresa_id: impl Into<Option<i64>>,
     detalhe: &str,
 ) -> Resultado<()> {
     sqlx::query("INSERT INTO auditoria (quando, acao, empresa_id, detalhe) VALUES (?, ?, ?, ?)")
         .bind(agora())
         .bind(acao)
-        .bind(empresa_id)
+        .bind(empresa_id.into())
         .bind(detalhe)
         .execute(&mut **tx)
         .await?;

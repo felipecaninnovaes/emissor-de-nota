@@ -26,7 +26,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA15, CA16, CA17, CA2 (com o gerador)
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T5** — Certificado do escritório no banco, escolha e vencimentos
+- [x] **T5** — Certificado do escritório no banco, escolha e vencimentos
   - Requisitos: R1, R3, R7, R8, R10
   - Arquivos: `crates/nfse-db/src/empresas.rs` (funções do escritório, `definir_certificado_usado`, `certificado_escolhido`, `validade_certificado_escolhido`, `certificados_vencendo`), `crates/nfse-db/src/lib.rs` (`auditar_em`)
   - Teste: CA1, CA1b, CA2, CA3, CA5, CA11, CA12, CA13; aviso na troca de documento
@@ -65,3 +65,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
 - T2: o gerador (`nfse_cert::teste::PfxDeTeste`) monta o `TbsCertificate` e assina com o `rsa` direto, sem a feature `builder` do `x509-cert` (o perfil sem extensões padrão exige `hazmat`). A feature `teste` só liga `rsa/getrandom`; nenhuma dependência nova no `Cargo.lock`.
+- T5: as funções do escritório e da escolha ficaram no módulo novo `nfse-db/src/escritorio.rs`. Os nomes mudaram: `certificado_escolhido` devolve o `ResumoCertificado` (titular, documento e validade, sem o cofre) e substitui o `validade_certificado_escolhido` do plano; `abrir_certificado_escolhido` abre o `.pfx`; `certificado_escritorio` traz o resumo e as empresas que o usam. Nos vencimentos, o certificado próprio só alerta nas empresas em "próprio": o de uma empresa que usa o do escritório não é usado e alertaria à toa.

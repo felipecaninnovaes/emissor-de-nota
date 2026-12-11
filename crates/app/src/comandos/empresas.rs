@@ -231,10 +231,12 @@ pub async fn ajustar_numeracao(estado: State<'_, Estado>, empresa_id: i64) -> R<
 
 #[derive(Serialize)]
 pub struct VencimentoDto {
-    empresa_id: i64,
+    /// `null` no certificado do escritório.
+    empresa_id: Option<i64>,
     empresa: String,
     valido_ate: String,
     dias: i64,
+    usado_por: Option<i64>,
 }
 
 #[tauri::command]
@@ -251,6 +253,7 @@ pub async fn certificados_vencendo(estado: State<'_, Estado>, dias: i64) -> R<Ve
             empresa: v.empresa,
             valido_ate: v.valido_ate.format("%d/%m/%Y").to_string(),
             dias: (v.valido_ate - Utc::now()).num_days(),
+            usado_por: v.usado_por,
         })
         .collect())
 }

@@ -143,7 +143,7 @@ fn contexto_certificado(empresa_id: i64, thumbprint: &str, parte: &str) -> Strin
     format!("certificado:{empresa_id}:{thumbprint}:{parte}")
 }
 
-fn data(s: &str) -> Resultado<DateTime<Utc>> {
+pub(crate) fn data(s: &str) -> Resultado<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s)
         .map(|d| d.with_timezone(&Utc))
         .map_err(|e| ErroBanco::DadoInvalido(format!("data {s:?}: {e}")))
@@ -208,13 +208,17 @@ pub(crate) fn conferir_certificado(info: &InfoCertificado) -> Resultado<Inscrica
     Ok(documento)
 }
 
-/// Linha do painel de vencimentos.
+/// Linha do painel de vencimentos: o certificado próprio de uma empresa ou o do escritório.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VencimentoCertificado {
-    pub empresa_id: i64,
+    /// `None` no certificado do escritório.
+    pub empresa_id: Option<i64>,
+    /// Nome da empresa, ou "Certificado do escritório (usado por N empresas)".
     pub empresa: String,
     pub titular: String,
     pub valido_ate: DateTime<Utc>,
+    /// Empresas ativas que usam o certificado do escritório; `None` no da empresa.
+    pub usado_por: Option<i64>,
 }
 
 /// DPS da empresa enviadas e ainda sem resposta da Sefin.
@@ -581,7 +585,8 @@ impl Banco {
         Ok(())
     }
 
-    /// Certificados ativos que vencem em até `dias` (inclui os já vencidos), do mais urgente ao menos.
+    /// Certificados em uso que vencem em até `dias` (inclui os já vencidos), do mais urgente ao menos:
+    /// o próprio das empresas que o usam e o do escritório, com quantas empresas o usam (spec 0005, R7).
     pub async fn certificados_vencendo(&self, dias: i64) -> Resultado<Vec<VencimentoCertificado>> {
         let limite = crate::data_gravada(Utc::now() + chrono::Duration::days(dias));
         // `datetime()`: certificados importados por versões anteriores têm `+00:00` em vez de `Z`, e
@@ -589,13 +594,13 @@ impl Banco {
         let linhas = sqlx::query(
             "SELECT c.empresa_id, p.nome, c.titular, c.valido_ate FROM certificado c
              JOIN empresa e ON e.id = c.empresa_id JOIN pessoa p ON p.id = e.pessoa_id
-             WHERE c.ativo = 1 AND e.ativa = 1 AND datetime(c.valido_ate) <= datetime(?)
-             ORDER BY datetime(c.valido_ate)",
+             WHERE c.ativo = 1 AND e.ativa = 1 AND e.certificado_usado = 'proprio'
+                 AND datetime(c.valido_ate) <= datetime(?)",
         )
-        .bind(limite)
+        .bind(&limite)
         .fetch_all(self.pool())
         .await?;
-        linhas
+        let mut lista = linhas
             .iter()
             .map(|r| {
                 Ok(VencimentoCertificado {
@@ -603,9 +608,27 @@ impl Banco {
                     empresa: r.get(1),
                     titular: r.get(2),
                     valido_ate: data(r.get(3))?,
+                    usado_por: None,
                 })
             })
-            .collect()
+            .collect::<Resultado<Vec<_>>>()?;
+        if let Some(escritorio) = self.certificado_escritorio().await?
+            && escritorio.resumo.valido_ate <= Utc::now() + chrono::Duration::days(dias)
+        {
+            let n = escritorio.empresas.len() as i64;
+            lista.push(VencimentoCertificado {
+                empresa_id: None,
+                empresa: format!(
+                    "Certificado do escritório (usado por {n} {})",
+                    if n == 1 { "empresa" } else { "empresas" }
+                ),
+                titular: escritorio.resumo.titular,
+                valido_ate: escritorio.resumo.valido_ate,
+                usado_por: Some(n),
+            });
+        }
+        lista.sort_by_key(|v| v.valido_ate);
+        Ok(lista)
     }
 }
 
