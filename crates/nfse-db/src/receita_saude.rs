@@ -8,9 +8,26 @@ use chrono::NaiveDate;
 use sqlx::Row;
 
 use nfse_core::Dps;
-use nfse_core::modelo::{Destinatario, Documento};
+use nfse_core::modelo::{Ambiente, Destinatario, Documento};
 
-use crate::{Banco, ErroBanco, Resultado, auditar_em};
+use crate::dps::SituacaoDps;
+use crate::empresas::ambiente_de;
+use crate::{Banco, ErroBanco, Resultado, agora, auditar_em};
+
+/// NFS-e de uma empresa com a data do pagamento no período, para a exportação (spec 0009, R8).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotaReceitaSaude {
+    pub dps_id: i64,
+    pub nfse_id: i64,
+    pub numero: Option<String>,
+    pub situacao: SituacaoDps,
+    pub ambiente: Ambiente,
+    /// A informada ou, sem ela, a data de emissão.
+    pub data_pagamento: NaiveDate,
+    /// `agora()` da exportação, se a nota já foi exportada.
+    pub exportada_em: Option<String>,
+    pub modelo: Dps,
+}
 
 /// Data do pagamento efetiva da DPS `d`: a informada ou, sem ela, a data de emissão (R7).
 pub(crate) const DATA_PAGAMENTO: &str = "COALESCE(d.pago_em, substr(json_extract(d.modelo_json, '$.emissao'), 1, 10))";
@@ -96,6 +113,72 @@ impl Banco {
             }
         }
         Ok(lista)
+    }
+
+    /// NFS-e da empresa (de qualquer situação e ambiente) com a data do pagamento de `de` a `ate`,
+    /// em ordem de data. Quem exporta escolhe o que entra e diz o motivo do que fica de fora.
+    pub async fn notas_receita_saude(
+        &self,
+        empresa_id: i64,
+        de: NaiveDate,
+        ate: NaiveDate,
+    ) -> Resultado<Vec<NotaReceitaSaude>> {
+        let linhas = sqlx::query(&format!(
+            "SELECT d.id, n.id, n.numero, d.situacao, d.ambiente, {DATA_PAGAMENTO}, d.receita_saude_exportada_em,
+                 d.modelo_json
+             FROM dps d JOIN nfse n ON n.dps_id = d.id
+             WHERE d.empresa_id = ? AND d.modelo_json IS NOT NULL AND {DATA_PAGAMENTO} BETWEEN ? AND ?
+             ORDER BY 6, d.id"
+        ))
+        .bind(empresa_id)
+        .bind(de.format("%Y-%m-%d").to_string())
+        .bind(ate.format("%Y-%m-%d").to_string())
+        .fetch_all(self.pool())
+        .await?;
+        linhas
+            .iter()
+            .map(|r| {
+                let situacao: &str = r.get(3);
+                Ok(NotaReceitaSaude {
+                    dps_id: r.get(0),
+                    nfse_id: r.get(1),
+                    numero: r.get(2),
+                    situacao: situacao
+                        .parse()
+                        .map_err(|_| ErroBanco::DadoInvalido(format!("situação {situacao:?}")))?,
+                    ambiente: ambiente_de(r.get(4))?,
+                    data_pagamento: data_de(r.get(5))?.ok_or(ErroBanco::DadoInvalido("nota sem data".into()))?,
+                    exportada_em: r.get(6),
+                    modelo: crate::de_json(r.get(7), "modelo da DPS")?,
+                })
+            })
+            .collect()
+    }
+
+    /// Marca as DPS como exportadas para o Receita Saúde (R12), numa transação só, depois de todos
+    /// os arquivos gravados. `por_empresa`: (empresa, DPS).
+    pub async fn marcar_exportadas_receita_saude(&self, por_empresa: &[(i64, Vec<i64>)]) -> Resultado<()> {
+        let mut tx = self.transacao().await?;
+        let quando = agora();
+        for (empresa_id, ids) in por_empresa {
+            for id in ids {
+                sqlx::query("UPDATE dps SET receita_saude_exportada_em = ? WHERE id = ? AND empresa_id = ?")
+                    .bind(&quando)
+                    .bind(id)
+                    .bind(empresa_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            auditar_em(
+                &mut tx,
+                "receita_saude_exportado",
+                *empresa_id,
+                &format!("{} nota(s)", ids.len()),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Altera a data do pagamento de uma NFS-e autorizada de empresa com Receita Saúde (R7). Só o

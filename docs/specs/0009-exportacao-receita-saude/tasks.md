@@ -82,7 +82,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - nota não autorizada recusa a alteração.
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T8** — Motor da exportação: prévia, gravação e marcação
+- [x] **T8** — Motor da exportação: prévia, gravação e marcação
   - Requisitos: R8, R9, R12, R13, R14, R15
   - Arquivos:
     - `crates/nfse-emissor/src/receita_saude.rs` (novo);
