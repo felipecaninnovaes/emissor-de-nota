@@ -73,7 +73,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - o modelo de planilha é lido de volta.
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T7** — Sugestão de beneficiários e alteração da data do pagamento
+- [x] **T7** — Sugestão de beneficiários e alteração da data do pagamento
   - Requisitos: R6, R7
   - Arquivos: `crates/nfse-db/src/dps.rs` (`beneficiarios_anteriores`, `definir_data_pagamento`)
   - Teste: `dps::testes`:
