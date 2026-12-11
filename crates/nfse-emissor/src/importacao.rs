@@ -70,6 +70,8 @@ impl ItemImportado {
             substituir: None,
             imovel: None,
             bens_moveis: Vec::new(),
+            beneficiario: None,
+            data_pagamento: None,
         })
     }
 }

@@ -50,7 +50,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - `transferencia::testes`: CA18 e pacote antigo sem os campos.
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T5** — Emissão com beneficiário e data do pagamento
+- [x] **T5** — Emissão com beneficiário e data do pagamento
   - Requisitos: R3, R5, R7
   - Arquivos:
     - `crates/nfse-emissor/src/lib.rs` (`PedidoEmissao`, `validar_com`, `emitir`, `emitir_recorrencia`);
@@ -136,3 +136,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T5: as funções de banco do Receita Saúde (`registrar_pagamento`, `pago_em`, `data_pagamento_da_nfse` e, nas próximas tarefas, as da T7 e da T8) ficam num módulo novo, `crates/nfse-db/src/receita_saude.rs`, e não em `dps.rs`, que já é grande.

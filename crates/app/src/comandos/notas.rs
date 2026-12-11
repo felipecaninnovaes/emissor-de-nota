@@ -197,6 +197,9 @@ pub struct RefazerDto {
     informacoes_complementares: Option<String>,
     imovel: Option<nfse_core::locacao::Imovel>,
     bens_moveis: Vec<nfse_core::locacao::BemMovel>,
+    beneficiario: Option<nfse_core::modelo::Destinatario>,
+    /// `AAAA-MM-DD`.
+    data_pagamento: Option<chrono::NaiveDate>,
 }
 
 impl From<nfse_emissor::Refazer> for RefazerDto {
@@ -212,6 +215,8 @@ impl From<nfse_emissor::Refazer> for RefazerDto {
             informacoes_complementares: r.informacoes_complementares,
             imovel: r.imovel,
             bens_moveis: r.bens_moveis,
+            beneficiario: r.beneficiario,
+            data_pagamento: r.data_pagamento,
         }
     }
 }

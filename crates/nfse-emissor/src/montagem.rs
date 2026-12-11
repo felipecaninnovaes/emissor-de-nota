@@ -3,7 +3,9 @@
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 
 use nfse_core::locacao::{Imovel, TipoLocacao, tipo_de_locacao};
-use nfse_core::modelo::{Documento, LeiauteDps, OperacaoGovernamental, Prestador, Servico as ServicoDps, Valores};
+use nfse_core::modelo::{
+    Destinatario, Documento, LeiauteDps, OperacaoGovernamental, Prestador, Servico as ServicoDps, Valores,
+};
 use nfse_core::{Dps, Valor};
 use nfse_db::empresas::Empresa;
 use nfse_db::servicos::Servico;
@@ -451,7 +453,13 @@ pub fn montar_dps(
             regime: empresa.regime.clone(),
         },
         tomador: tomador.map(|t| t.tomador.clone()),
-        destinatario: None,
+        // CPF inválido fica de fora da DPS; `Emissor::validar` aponta o erro no campo.
+        destinatario: pedido.beneficiario.as_ref().and_then(|b| {
+            Some(Destinatario {
+                cpf: nfse_core::Cpf::parse(&b.cpf).ok()?,
+                nome: b.nome.trim().to_owned(),
+            })
+        }),
         servico: ServicoDps {
             municipio_prestacao: pedido
                 .local_prestacao

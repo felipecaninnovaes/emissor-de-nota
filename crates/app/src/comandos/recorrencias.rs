@@ -93,6 +93,8 @@ pub async fn listar_recorrencias(
                     substituir: None,
                     imovel: None,
                     bens_moveis: Vec::new(),
+                    beneficiario: None,
+                    data_pagamento: None,
                 };
                 match validar_pedido(emissor, &pedido).await {
                     Ok((_, _, e)) => erros.extend(e),

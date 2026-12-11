@@ -278,6 +278,8 @@ async fn cenario_com(respostas: Vec<Resposta>, certificado_proprio: bool) -> Cen
             substituir: None,
             imovel: None,
             bens_moveis: Vec::new(),
+            beneficiario: None,
+            data_pagamento: None,
         },
     }
 }
@@ -4133,4 +4135,263 @@ async fn planilha_com_locacao_recusa_so_a_linha() {
         ResultadoEmissao::Autorizada { .. }
     ));
     assert_eq!(c.sefin.recebidos().len(), 1);
+}
+
+// --- Receita Saúde: beneficiário e data do pagamento (spec 0009, T5) ---
+
+/// Torna a empresa do cenário "de saúde" (seção Receita Saúde preenchida).
+async fn tornar_de_saude(banco: &Banco, empresa_id: i64) {
+    let e = banco.empresa(empresa_id).await.unwrap();
+    let dados = NovaEmpresa {
+        cnpj: e.cnpj,
+        nome: e.nome,
+        inscricao_municipal: e.inscricao_municipal,
+        municipio_emissor: e.municipio_emissor,
+        regime: e.regime,
+        ambiente: e.ambiente,
+        serie: e.serie,
+        telefone: e.telefone,
+        email: e.email,
+        chave_pix: e.chave_pix,
+        receita_saude: Some(nfse_core::receita_saude::ReceitaSaude {
+            cpf_titular: nfse_core::Cpf::parse("39053344705").unwrap(),
+            ocupacao: nfse_core::receita_saude::Ocupacao::Psicologo,
+            registro: None,
+        }),
+    };
+    banco.atualizar_empresa(empresa_id, &dados).await.unwrap();
+}
+
+/// Tomador pessoa física vinculado à empresa (o responsável que paga).
+async fn tomador_pf(banco: &Banco, empresa_id: i64) -> i64 {
+    banco
+        .salvar_tomador(
+            empresa_id,
+            &Tomador {
+                documento: Documento::Cpf(nfse_core::Cpf::parse("52998224725").unwrap()),
+                inscricao_municipal: None,
+                nome: "MARIA RESPONSAVEL".into(),
+                endereco: None,
+                telefone: None,
+                email: None,
+            },
+            "manual",
+        )
+        .await
+        .unwrap()
+}
+
+fn beneficiario() -> BeneficiarioPedido {
+    BeneficiarioPedido {
+        cpf: "111.444.777-35".into(),
+        nome: " JOAO PACIENTE ".into(),
+    }
+}
+
+const DEST: &str = "<indDest>1</indDest><dest><CPF>11144477735</CPF><xNome>JOAO PACIENTE</xNome></dest>";
+
+/// Cenário de empresa de saúde com tomador pessoa física e o beneficiário no pedido.
+async fn cenario_saude(respostas: Vec<Resposta>) -> Cenario {
+    let mut c = cenario(respostas).await;
+    let banco = c.emissor.banco();
+    tornar_de_saude(banco, c.pedido.empresa_id).await;
+    // NT 009: o `dest` vai em `infDPS` mesmo sem o grupo IBS/CBS no serviço.
+    banco
+        .definir_leiaute_dps(Ambiente::Producao, nfse_core::modelo::LeiauteDps::Nt009)
+        .await
+        .unwrap();
+    c.pedido.tomador = Some(tomador_pf(banco, c.pedido.empresa_id).await);
+    c.pedido.beneficiario = Some(beneficiario());
+    c
+}
+
+#[tokio::test]
+async fn beneficiario_vai_no_dest_e_a_data_do_pagamento_padrao_e_a_da_emissao() {
+    // CA13: sem data informada, a data do pagamento é a da emissão.
+    let c = cenario_saude(vec![
+        Resposta::Emitir(Ok(nfse_autorizada())),
+        Resposta::Emitir(Ok(nfse_com_chave(CHAVE_SUBSTITUTA, 2))),
+    ])
+    .await;
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!("esperava autorizada")
+    };
+    let enviado = &c.sefin.recebidos()[0];
+    assert!(enviado.contains(DEST), "{enviado}");
+    assert!(!enviado.contains("pago"), "a data do pagamento não vai no XML");
+    assert_eq!(
+        c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(),
+        Some(agora_brasilia().date_naive())
+    );
+
+    // Data informada: é a gravada.
+    let dia = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+    let pedido = PedidoEmissao {
+        data_pagamento: Some(dia),
+        ..c.pedido.clone()
+    };
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&pedido).await.unwrap() else {
+        panic!("esperava autorizada")
+    };
+    assert_eq!(c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(), Some(dia));
+}
+
+#[tokio::test]
+async fn beneficiario_invalido_e_recusado_sem_reservar_numero() {
+    // CA11: cada caso é recusado por `Emissor::validar`, com o campo, e nada é reservado nem enviado.
+    let c = cenario_saude(vec![]).await;
+    let banco = c.emissor.banco();
+    let com = |b: BeneficiarioPedido| PedidoEmissao {
+        beneficiario: Some(b),
+        ..c.pedido.clone()
+    };
+    let casos = [
+        (
+            com(BeneficiarioPedido {
+                cpf: "111.444.777-00".into(),
+                ..beneficiario()
+            }),
+            "destinatario.cpf: CPF do beneficiário inválido",
+        ),
+        (
+            com(BeneficiarioPedido {
+                nome: "  ".into(),
+                ..beneficiario()
+            }),
+            "destinatario.nome: ",
+        ),
+        (
+            com(BeneficiarioPedido {
+                cpf: "529.982.247-25".into(),
+                ..beneficiario()
+            }),
+            "destinatario.cpf: o beneficiário é o próprio tomador",
+        ),
+        (
+            PedidoEmissao {
+                tomador: None,
+                ..c.pedido.clone()
+            },
+            "destinatario: nota sem tomador",
+        ),
+    ];
+    for (pedido, esperado) in &casos {
+        let erros = c.emissor.validar(pedido).await.unwrap().erros();
+        assert!(erros.iter().any(|e| e.starts_with(esperado)), "{esperado}: {erros:?}");
+        assert!(c.emissor.emitir(pedido).await.is_err(), "{esperado}");
+    }
+
+    // NT 004 sem o grupo IBS/CBS no serviço: o `dest` não teria onde ir.
+    banco
+        .definir_leiaute_dps(Ambiente::Producao, nfse_core::modelo::LeiauteDps::Nt004)
+        .await
+        .unwrap();
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(
+        erros.iter().any(|e| e.starts_with("destinatario: no leiaute NT 004")),
+        "{erros:?}"
+    );
+    assert!(c.emissor.emitir(&c.pedido).await.is_err());
+
+    assert!(c.sefin.recebidos().is_empty(), "nada vai à Sefin");
+    assert_eq!(
+        banco
+            .proximo_numero(c.pedido.empresa_id, Ambiente::Producao, "1")
+            .await
+            .unwrap(),
+        1,
+        "nenhum número reservado"
+    );
+}
+
+#[tokio::test]
+async fn data_do_pagamento_so_na_empresa_de_saude() {
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let pedido = PedidoEmissao {
+        data_pagamento: Some(NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()),
+        ..c.pedido.clone()
+    };
+    let erros = c.emissor.validar(&pedido).await.unwrap().erros();
+    assert!(erros.iter().any(|e| e.starts_with("data_pagamento: ")), "{erros:?}");
+    assert!(c.emissor.emitir(&pedido).await.is_err());
+
+    // Sem a seção, a nota não guarda data do pagamento.
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!("esperava autorizada")
+    };
+    assert_eq!(c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(), None);
+    assert!(!c.sefin.recebidos()[0].contains("<dest>"));
+}
+
+#[tokio::test]
+async fn recorrencia_leva_o_beneficiario() {
+    // CA15: a recorrência guarda o beneficiário e cada nota do mês o leva.
+    let c = cenario_saude(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    let rec = c
+        .emissor
+        .banco()
+        .salvar_recorrencia(&nfse_db::recorrencias::Recorrencia {
+            id: None,
+            empresa_id: c.pedido.empresa_id,
+            tomador: c.pedido.tomador,
+            servico_id: c.pedido.servico_id,
+            valor: Some(c.pedido.valor),
+            descricao: None,
+            informacoes_complementares: None,
+            obra: None,
+            beneficiario: Some(nfse_core::modelo::Destinatario {
+                cpf: nfse_core::Cpf::parse("11144477735").unwrap(),
+                nome: "JOAO PACIENTE".into(),
+            }),
+        })
+        .await
+        .unwrap();
+    let r = c
+        .emissor
+        .emitir_recorrencia(rec, NaiveDate::from_ymd_opt(2026, 9, 1).unwrap())
+        .await
+        .unwrap();
+    let ResultadoEmissao::Autorizada { nfse, .. } = r else {
+        panic!("esperava autorizada")
+    };
+    assert!(c.sefin.recebidos()[0].contains(DEST));
+    assert_eq!(
+        c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(),
+        Some(agora_brasilia().date_naive())
+    );
+}
+
+#[tokio::test]
+async fn substituta_herda_a_data_do_pagamento_e_a_copia_nao_traz_o_beneficiario() {
+    let c = cenario_saude(vec![
+        Resposta::Emitir(Ok(nfse_autorizada())),
+        Resposta::Emitir(Ok(nfse_com_chave(CHAVE_SUBSTITUTA, 2))),
+    ])
+    .await;
+    // A nota do cenário tem tomador CNPJ na resposta simulada; a original sai com o mesmo.
+    let dia = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+    let pedido = PedidoEmissao {
+        data_pagamento: Some(dia),
+        ..c.pedido.clone()
+    };
+    let ResultadoEmissao::Autorizada { nfse: original, .. } = c.emissor.emitir(&pedido).await.unwrap() else {
+        panic!("esperava autorizada")
+    };
+
+    let dados = c.emissor.dados_para_substituir(original.dps_id).await.unwrap();
+    assert_eq!(dados.data_pagamento, Some(dia));
+    assert_eq!(dados.beneficiario.as_ref().map(|b| b.cpf.as_str()), Some("11144477735"));
+    let copia = c.emissor.dados_para_copiar(original.dps_id).await.unwrap();
+    assert_eq!((copia.beneficiario, copia.data_pagamento), (None, None));
+
+    // Sem data no pedido, a substituta começa com a da original.
+    let substituta = PedidoEmissao {
+        substituir: substituir(original.id),
+        data_pagamento: None,
+        ..c.pedido.clone()
+    };
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&substituta).await.unwrap() else {
+        panic!("esperava autorizada")
+    };
+    assert_eq!(c.emissor.banco().pago_em(nfse.dps_id).await.unwrap(), Some(dia));
 }

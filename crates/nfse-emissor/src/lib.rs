@@ -47,7 +47,7 @@ use chrono::{Datelike, NaiveDate};
 use nfse_cert::CertificadoA1;
 use nfse_core::Valor;
 use nfse_core::locacao::{BemMovel, Imovel};
-use nfse_core::modelo::{Ambiente, Documento, Obra, Tomador};
+use nfse_core::modelo::{Ambiente, Destinatario, Documento, Obra, Tomador};
 use nfse_db::dps::{NfseGravada, NfseRecebida, RegistroDps};
 use nfse_db::empresas::Empresa;
 use nfse_db::tomadores::TomadorVinculado;
@@ -137,6 +137,27 @@ pub struct PedidoEmissao {
     pub imovel: Option<Imovel>,
     /// Bens móveis da nota de locação de bens móveis (99.04).
     pub bens_moveis: Vec<BemMovel>,
+    /// Quem recebeu o serviço, quando não é o tomador (grupo `dest`, spec 0009).
+    pub beneficiario: Option<BeneficiarioPedido>,
+    /// Data do pagamento (só empresa com Receita Saúde); `None` = a da emissão (R7).
+    pub data_pagamento: Option<NaiveDate>,
+}
+
+/// Beneficiário como digitado (tela, planilha). O CPF é conferido por [`Emissor::validar`], com o
+/// erro junto do campo, antes de reservar número.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeneficiarioPedido {
+    pub cpf: String,
+    pub nome: String,
+}
+
+impl From<Destinatario> for BeneficiarioPedido {
+    fn from(d: Destinatario) -> Self {
+        Self {
+            cpf: d.cpf.as_str().to_owned(),
+            nome: d.nome,
+        }
+    }
 }
 
 /// Substituição pedida na emissão: a NFS-e gravada e o motivo (`cMotivo` 01 a 05 ou 99).
@@ -407,6 +428,7 @@ impl<C: Conector> Emissor<C> {
             (None, None) => None,
         };
         let mut dps = montar_dps(&empresa, tomador.as_ref(), &servico, pedido, agora_brasilia());
+        regras.extend(regras_receita_saude(&empresa, pedido));
         // Sem o grupo IBS/CBS no serviço, o imóvel e os bens móveis não têm onde ir na DPS, e
         // `Dps::validar` não os veria (spec 0007, R9).
         if dps.ibs_cbs.is_none() && (pedido.imovel.is_some() || !pedido.bens_moveis.is_empty()) {
@@ -503,6 +525,7 @@ impl<C: Conector> Emissor<C> {
             leiaute = modelo.leiaute.codigo(),
             "emissão: DPS validada"
         );
+        let pagamento = self.data_pagamento(&empresa, pedido, &modelo).await?;
         let (cert, sefin, assinante) = self.conectar(&empresa, empresa.ambiente).await?;
 
         let reserva = self.banco.reservar_dps(empresa.id).await?;
@@ -544,6 +567,9 @@ impl<C: Conector> Emissor<C> {
             self.banco
                 .registrar_servico_da_dps(reserva.id, pedido.servico_id)
                 .await?;
+            if let Some(data) = pagamento {
+                self.banco.registrar_pagamento(reserva.id, data).await?;
+            }
             self.banco.registrar_envio(reserva.id, &modelo, &assinado).await?;
             Ok::<_, ErroEmissao>(assinado)
         };
@@ -576,6 +602,27 @@ impl<C: Conector> Emissor<C> {
             }
             outro => outro,
         }
+    }
+
+    /// Data do pagamento a gravar com a DPS (R7): só na empresa com Receita Saúde; a do pedido, ou a
+    /// da nota substituída, ou a da emissão.
+    async fn data_pagamento(
+        &self,
+        empresa: &Empresa,
+        pedido: &PedidoEmissao,
+        modelo: &nfse_core::Dps,
+    ) -> Result<Option<NaiveDate>, ErroEmissao> {
+        if empresa.receita_saude.is_none() {
+            return Ok(None);
+        }
+        if let Some(data) = pedido.data_pagamento {
+            return Ok(Some(data));
+        }
+        let da_substituida = match &pedido.substituir {
+            Some(s) => self.banco.data_pagamento_da_nfse(s.nfse_id).await?,
+            None => None,
+        };
+        Ok(Some(da_substituida.unwrap_or_else(|| modelo.emissao.date_naive())))
     }
 
     /// O que fazer com a resposta do envio da DPS `reserva`, já gravada como `enviando`.
@@ -784,6 +831,8 @@ impl<C: Conector> Emissor<C> {
             substituir: None,
             imovel: None,
             bens_moveis: Vec::new(),
+            beneficiario: r.beneficiario.map(Into::into),
+            data_pagamento: None,
         })
         .await
     }
@@ -876,6 +925,21 @@ impl Validacao {
         (!self.dps_invalida.is_empty())
             .then(|| ErroEmissao::DpsInvalida(nfse_xml::DpsInvalida(self.dps_invalida.clone())))
     }
+}
+
+/// Regras do pedido que `Dps::validar` não vê (spec 0009, R5 e R7): o CPF do beneficiário como foi
+/// digitado (inválido, `montar_dps` não o leva) e a data do pagamento em empresa sem Receita Saúde.
+fn regras_receita_saude(empresa: &Empresa, pedido: &PedidoEmissao) -> Vec<String> {
+    let mut regras = Vec::new();
+    if let Some(b) = &pedido.beneficiario
+        && let Err(e) = nfse_core::Cpf::parse(&b.cpf)
+    {
+        regras.push(format!("destinatario.cpf: CPF do beneficiário inválido ({e})"));
+    }
+    if pedido.data_pagamento.is_some() && empresa.receita_saude.is_none() {
+        regras.push("data_pagamento: só a empresa com a seção Receita Saúde no cadastro tem data do pagamento".into());
+    }
+    regras
 }
 
 /// Competência da NFS-e gravada, que decide a pasta do mês dos arquivos dela; sem ela (XML antigo

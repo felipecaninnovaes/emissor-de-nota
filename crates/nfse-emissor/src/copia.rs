@@ -1,9 +1,10 @@
 //! Dados de uma nota já enviada para preencher outra emissão: refazer a rejeitada, copiar ou
 //! substituir a autorizada.
 
+use chrono::NaiveDate;
 use nfse_core::Valor;
 use nfse_core::locacao::{BemMovel, Imovel};
-use nfse_core::modelo::{Documento, Obra};
+use nfse_core::modelo::{Destinatario, Documento, Obra};
 use nfse_db::dps::SituacaoDps;
 use nfse_db::servicos::Servico;
 use nfse_db::tomadores::TomadorVinculado;
@@ -33,6 +34,10 @@ pub struct Refazer {
     pub imovel: Option<Imovel>,
     /// Nota 99.04: os bens móveis enviados.
     pub bens_moveis: Vec<BemMovel>,
+    /// Beneficiário enviado (`dest`); a cópia não o traz (spec 0009).
+    pub beneficiario: Option<Destinatario>,
+    /// Data do pagamento gravada; a cópia não a traz.
+    pub data_pagamento: Option<NaiveDate>,
 }
 
 impl<C: Conector> Emissor<C> {
@@ -58,7 +63,11 @@ impl<C: Conector> Emissor<C> {
                 registro.situacao.como_texto()
             )));
         }
-        self.ler_dados_da_dps(dps_id).await
+        // Outro atendimento: o beneficiário e a data do pagamento são informados de novo.
+        let mut dados = self.ler_dados_da_dps(dps_id).await?;
+        dados.beneficiario = None;
+        dados.data_pagamento = None;
+        Ok(dados)
     }
 
     /// Lê uma nota autorizada para emitir a que a substitui. A descrição devolvida é a enviada.
@@ -106,6 +115,7 @@ impl<C: Conector> Emissor<C> {
 
         let local_prestacao = Some(modelo.servico.municipio_prestacao).filter(|m| *m != modelo.municipio_emissor);
         let (imovel, bens_moveis) = modelo.ibs_cbs.map(|i| (i.imovel, i.bens_moveis)).unwrap_or_default();
+        let data_pagamento = self.banco.pago_em(dps_id).await?;
         Ok(Refazer {
             empresa_id,
             tomador,
@@ -119,6 +129,8 @@ impl<C: Conector> Emissor<C> {
             informacoes_complementares: modelo.servico.informacoes_complementares,
             imovel,
             bens_moveis,
+            beneficiario: modelo.destinatario,
+            data_pagamento,
         })
     }
 }

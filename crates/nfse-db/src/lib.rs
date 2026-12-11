@@ -14,6 +14,7 @@ pub mod escritorio;
 pub mod imoveis;
 pub mod importacoes;
 pub mod nuvem;
+pub mod receita_saude;
 pub mod recorrencias;
 pub mod servicos;
 pub mod tomadores;

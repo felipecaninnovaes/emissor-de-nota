@@ -88,6 +88,8 @@ impl PedidoDto {
             }),
             imovel: self.imovel,
             bens_moveis: self.bens_moveis,
+            beneficiario: None,
+            data_pagamento: None,
         })
     }
 }
