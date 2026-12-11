@@ -5,6 +5,8 @@
 //! ficam guardados (em memória, zerados ao descartar) para montar a identidade TLS.
 
 mod ber;
+#[cfg(any(test, feature = "teste"))]
+pub mod teste;
 
 use chrono::{DateTime, Utc};
 use der::asn1::ObjectIdentifier;
@@ -19,7 +21,7 @@ use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::{ExtendedKeyUsage, SubjectAltName};
 use zeroize::Zeroizing;
 
-use nfse_core::Cnpj;
+use nfse_core::{Cnpj, Cpf, Inscricao};
 
 const OID_CN: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.3");
 const OID_EKU: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.37");
@@ -28,6 +30,8 @@ const OID_SAN: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.17");
 pub const OID_CLIENT_AUTH: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.2");
 /// ICP-Brasil, otherName com o CNPJ do titular do e-CNPJ.
 const OID_ICP_CNPJ: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.76.1.3.3");
+/// ICP-Brasil, otherName do e-CPF: data de nascimento (8), CPF (11), NIS, RG e órgão emissor.
+const OID_ICP_CPF: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.76.1.3.1");
 /// ICP-Brasil, otherName com o nome do responsável pelo e-CNPJ.
 const OID_ICP_RESPONSAVEL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.76.1.3.2");
 
@@ -54,6 +58,9 @@ pub struct InfoCertificado {
     pub titular: String,
     /// CNPJ do otherName ICP-Brasil (2.16.76.1.3.3); ausente em e-CPF ou certificado fora do padrão.
     pub cnpj: Option<Cnpj>,
+    /// CPF do otherName ICP-Brasil do e-CPF (2.16.76.1.3.1). O CPF do responsável que o e-CNPJ
+    /// traz (2.16.76.1.3.4) não entra aqui: o titular do e-CNPJ é a empresa.
+    pub cpf: Option<Cpf>,
     pub responsavel: Option<String>,
     /// Common Name da AC emissora.
     pub emissor: String,
@@ -73,6 +80,7 @@ impl InfoCertificado {
 
         let mut client_auth = false;
         let mut cnpj = None;
+        let mut cpf = None;
         let mut responsavel = None;
         for ext in tbs.extensions.iter().flatten() {
             let bytes = ext.extn_value.as_bytes();
@@ -87,6 +95,9 @@ impl InfoCertificado {
                     let texto = String::from_utf8_lossy(outro.value.value()).trim().to_owned();
                     if outro.type_id == OID_ICP_CNPJ {
                         cnpj = Cnpj::parse(&texto).ok();
+                    } else if outro.type_id == OID_ICP_CPF {
+                        // Malformado ou com dígito errado: fica sem CPF, e a importação o recusa.
+                        cpf = texto.get(8..19).and_then(|c| Cpf::parse(c).ok());
                     } else if outro.type_id == OID_ICP_RESPONSAVEL && !texto.is_empty() {
                         responsavel = Some(texto);
                     }
@@ -97,6 +108,7 @@ impl InfoCertificado {
         Ok(Self {
             titular: common_name(&tbs.subject).unwrap_or_default(),
             cnpj,
+            cpf,
             responsavel,
             emissor: common_name(&tbs.issuer).unwrap_or_default(),
             numero_serie: hex::encode_upper(tbs.serial_number.as_bytes()),
@@ -114,6 +126,14 @@ impl InfoCertificado {
     /// Dias até o vencimento (negativo se já venceu).
     pub fn dias_para_vencer(&self, agora: DateTime<Utc>) -> i64 {
         (self.valido_ate - agora).num_days()
+    }
+
+    /// Documento do titular: o CNPJ do e-CNPJ ou, sem ele, o CPF do e-CPF.
+    pub fn inscricao(&self) -> Option<Inscricao> {
+        self.cnpj
+            .clone()
+            .map(Inscricao::Cnpj)
+            .or_else(|| self.cpf.clone().map(Inscricao::Cpf))
     }
 
     /// O certificado pode ser vinculado à empresa: mesma raiz de CNPJ (o e-CNPJ da matriz
@@ -355,6 +375,67 @@ mod testes {
         publica
             .verify(Pkcs1v15Sign::new::<Sha1>(), &Sha1::digest(b"teste"), &assinatura)
             .unwrap();
+    }
+
+    #[test]
+    fn ecpf_gerado_tem_cpf() {
+        let pfx = teste::PfxDeTeste::ecpf("52998224725").gerar("1234");
+        let info = CertificadoA1::carregar(&pfx, "1234").unwrap().info().clone();
+        assert_eq!(info.cpf.as_ref().map(Cpf::as_str), Some("52998224725"));
+        assert_eq!(info.cnpj, None);
+        assert_eq!(
+            info.inscricao(),
+            Some(Inscricao::Cpf(Cpf::parse("52998224725").unwrap()))
+        );
+        assert!(info.client_auth);
+        assert!(!info.vencido_em(Utc::now()));
+        // e-CPF não se vincula pela raiz de CNPJ.
+        assert!(!info.pertence_a(&Cnpj::parse("11222333000181").unwrap()));
+    }
+
+    #[test]
+    fn ecnpj_gerado_ignora_o_cpf_do_responsavel() {
+        let pfx = teste::PfxDeTeste::ecnpj("11222333000181").gerar("1234");
+        let info = CertificadoA1::carregar(&pfx, "1234").unwrap().info().clone();
+        assert_eq!(info.cnpj.as_ref().map(Cnpj::as_str), Some("11222333000181"));
+        assert_eq!(info.cpf, None, "o 2.16.76.1.3.4 é do responsável, não do titular");
+        assert_eq!(
+            info.inscricao(),
+            Some(Inscricao::Cnpj(Cnpj::parse("11222333000181").unwrap()))
+        );
+        // O e-CNPJ do fixture continua igual.
+        let fixture = CertificadoA1::carregar(PFX_AES, "1234").unwrap().info().clone();
+        assert_eq!(fixture.cpf, None);
+        assert!(matches!(fixture.inscricao(), Some(Inscricao::Cnpj(_))));
+    }
+
+    #[test]
+    fn cpf_malformado_fica_sem_documento() {
+        for texto in ["0101198052998224700", "01011980123", ""] {
+            let pfx = teste::PfxDeTeste::sem_documento()
+                .com_outro_nome("2.16.76.1.3.1", texto)
+                .gerar("1234");
+            let info = CertificadoA1::carregar(&pfx, "1234").unwrap().info().clone();
+            assert_eq!(info.cpf, None, "{texto:?}");
+            assert_eq!(info.inscricao(), None, "{texto:?}");
+        }
+    }
+
+    #[test]
+    fn gerador_faz_vencido_e_sem_client_auth() {
+        let vencido = teste::PfxDeTeste::ecpf("52998224725").vencido().gerar("1234");
+        assert!(
+            CertificadoA1::carregar(&vencido, "1234")
+                .unwrap()
+                .info()
+                .vencido_em(Utc::now())
+        );
+        let sem = teste::PfxDeTeste::ecpf("52998224725").sem_client_auth().gerar("1234");
+        assert!(!CertificadoA1::carregar(&sem, "1234").unwrap().info().client_auth);
+        assert!(matches!(
+            CertificadoA1::carregar(&sem, "errada"),
+            Err(ErroCertificado::Pkcs12(_))
+        ));
     }
 
     #[test]

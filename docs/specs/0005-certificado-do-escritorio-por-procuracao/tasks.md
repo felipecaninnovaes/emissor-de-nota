@@ -8,7 +8,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: — (documento)
   - Verificar: `just check`
 
-- [ ] **T2** — CPF do e-CPF, `inscricao()` e gerador de `.pfx` de teste
+- [x] **T2** — CPF do e-CPF, `inscricao()` e gerador de `.pfx` de teste
   - Requisitos: R1, R11
   - Arquivos: `crates/nfse-cert/src/lib.rs`, `crates/nfse-cert/Cargo.toml` (feature `teste`)
   - Teste: `testes::ecpf_gerado_tem_cpf`, `testes::cpf_malformado_fica_sem_documento`, testes atuais do e-CNPJ inalterados
@@ -64,3 +64,4 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T2: o gerador (`nfse_cert::teste::PfxDeTeste`) monta o `TbsCertificate` e assina com o `rsa` direto, sem a feature `builder` do `x509-cert` (o perfil sem extensões padrão exige `hazmat`). A feature `teste` só liga `rsa/getrandom`; nenhuma dependência nova no `Cargo.lock`.
