@@ -4437,7 +4437,10 @@ async fn planilha_leva_o_beneficiario_e_a_data_do_pagamento() {
         itens[3].erros
     );
     assert!(itens[4].emitivel() && itens[4].beneficiario.is_none());
-    assert_ne!(itens[0].chave, itens[4].chave, "o beneficiário distingue a linha");
+    assert_ne!(
+        itens[0].chave, itens[4].chave,
+        "linhas iguais se distinguem pela ocorrência"
+    );
     assert!(c.emissor.emitir_importado(&itens[1], None).await.is_err());
 
     let ResultadoEmissao::Autorizada { nfse, .. } = c
@@ -4454,10 +4457,24 @@ async fn planilha_leva_o_beneficiario_e_a_data_do_pagamento() {
         banco.pago_em(nfse.dps_id).await.unwrap(),
         NaiveDate::from_ymd_opt(2026, 10, 24)
     );
+
+    // Reimportar a linha emitida, sem as colunas novas ou com outra data do pagamento, não a
+    // emite de novo: a chave não depende do beneficiário nem da data.
+    for csv in [
+        "Tomador;Valor;Descricao\r\n529.982.247-25;180,00;SESSAO {mes_ref}\r\n",
+        "Tomador;Valor;Descricao;Data pagamento\r\n529.982.247-25;180,00;SESSAO {mes_ref};01/11/2026\r\n",
+    ] {
+        let linhas = crate::planilha::ler("pacientes.csv", csv.as_bytes()).unwrap();
+        let de_novo = importacao::resolver(banco, &linhas, Some(c.pedido.empresa_id), setembro)
+            .await
+            .unwrap();
+        assert!(de_novo[0].anterior.is_some(), "{csv}");
+        assert!(!de_novo[0].emitivel());
+    }
 }
 
 #[test]
-fn chave_da_linha_sem_as_colunas_novas_nao_muda() {
+fn chave_da_linha_nao_mudou_com_o_receita_saude() {
     use crate::importacao::{ConteudoDaLinha, base_da_chave};
     let mes = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
     let base = base_da_chave(&ConteudoDaLinha {
@@ -4468,8 +4485,6 @@ fn chave_da_linha_sem_as_colunas_novas_nao_muda() {
         descricao: "SESSAO",
         mes,
         informacoes: None,
-        beneficiario: None,
-        data_pagamento: None,
     });
     assert_eq!(
         base,

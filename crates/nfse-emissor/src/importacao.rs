@@ -198,14 +198,14 @@ pub(crate) struct ConteudoDaLinha<'a> {
     pub descricao: &'a str,
     pub mes: NaiveDate,
     pub informacoes: Option<&'a str>,
-    /// CPF do beneficiário (só dígitos) e data do pagamento (spec 0009).
-    pub beneficiario: Option<&'a str>,
-    pub data_pagamento: Option<NaiveDate>,
 }
 
 /// Chave de conteúdo sem a ocorrência: as linhas com a mesma base têm o mesmo conteúdo.
 pub(crate) fn base_da_chave(c: &ConteudoDaLinha) -> String {
-    let mut campos = vec![
+    // O beneficiário e a data do pagamento (spec 0009) ficam de fora: acrescentar essas colunas
+    // numa planilha já emitida e reimportá-la não pode emitir as notas de novo. Linhas que só
+    // diferem neles se distinguem pela ocorrência, como as outras linhas iguais.
+    [
         c.empresa_id.map(|id| id.to_string()).unwrap_or_default(),
         c.documento_tomador.to_owned(),
         c.servico_id.map(|id| id.to_string()).unwrap_or_default(),
@@ -213,14 +213,8 @@ pub(crate) fn base_da_chave(c: &ConteudoDaLinha) -> String {
         c.descricao.to_owned(),
         format!("{}-{:02}", c.mes.year(), c.mes.month()),
         c.informacoes.unwrap_or_default().to_owned(),
-    ];
-    // Só quando há: a linha sem as colunas novas mantém a chave de antes e continua reconhecida
-    // como já emitida.
-    if c.beneficiario.is_some() || c.data_pagamento.is_some() {
-        campos.push(c.beneficiario.unwrap_or_default().to_owned());
-        campos.push(c.data_pagamento.map(|d| d.to_string()).unwrap_or_default());
-    }
-    campos.join("\u{1f}")
+    ]
+    .join("\u{1f}")
 }
 
 /// Chave gravada na origem da nota: a base e a ocorrência dela no arquivo (1, 2, …).
@@ -356,8 +350,6 @@ pub async fn resolver(
             descricao: &descricao,
             mes,
             informacoes: informacoes.as_deref(),
-            beneficiario: beneficiario.as_ref().map(|b| b.cpf.as_str()),
-            data_pagamento,
         });
         let ocorrencia = ocorrencias.entry(base.clone()).or_insert(0);
         *ocorrencia += 1;

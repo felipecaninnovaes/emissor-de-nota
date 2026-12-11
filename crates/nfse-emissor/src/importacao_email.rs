@@ -169,8 +169,6 @@ pub async fn resolver(
             descricao: &descricao,
             mes,
             informacoes: None,
-            beneficiario: None,
-            data_pagamento: None,
         });
         // O mesmo pedido de novo no e-mail (resposta com o histórico citado) não é outra nota.
         // Só entre linhas completas: as com erro já não emitem e mostram o próprio erro.
