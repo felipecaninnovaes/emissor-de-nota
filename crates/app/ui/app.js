@@ -12,6 +12,7 @@ import "./js/navegacao.js";
 import "./js/componentes.js";
 import "./js/emitir.js";
 import "./js/notas.js";
+import "./js/receita_saude.js";
 import "./js/recorrentes.js";
 import "./js/lote.js";
 import "./js/planilha.js";

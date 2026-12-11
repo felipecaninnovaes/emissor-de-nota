@@ -370,5 +370,15 @@ pub(crate) mod testes {
             banco.data_pagamento_da_nfse(nfse_id.unwrap()).await.unwrap(),
             Some(emissao)
         );
+        // A lista de notas mostra a data efetiva e a marca da exportação.
+        let lista = banco.listar_notas(empresa.id, None).await.unwrap();
+        assert_eq!(lista[0].data_pagamento, Some(emissao));
+        assert_eq!(lista[0].receita_saude_exportada_em, None);
+        banco
+            .marcar_exportadas_receita_saude(&[(empresa.id, vec![dps_id])])
+            .await
+            .unwrap();
+        let lista = banco.listar_notas(empresa.id, None).await.unwrap();
+        assert!(lista[0].receita_saude_exportada_em.is_some());
     }
 }

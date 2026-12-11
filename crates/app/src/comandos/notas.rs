@@ -29,6 +29,9 @@ pub struct NotaDto {
     competencia: Option<String>,
     criada_em: String,
     email_enviado_em: Option<String>,
+    /// Receita Saúde: data do pagamento (`AAAA-MM-DD`) e quando a nota foi exportada.
+    data_pagamento: Option<chrono::NaiveDate>,
+    receita_saude_exportada_em: Option<String>,
 }
 
 #[tauri::command]
@@ -56,6 +59,8 @@ pub async fn listar_notas(estado: State<'_, Estado>, empresa_id: i64, mes: Optio
             competencia: n.competencia,
             criada_em: n.criada_em,
             email_enviado_em: n.email_enviado_em,
+            data_pagamento: n.data_pagamento,
+            receita_saude_exportada_em: n.receita_saude_exportada_em,
         })
         .collect())
 }

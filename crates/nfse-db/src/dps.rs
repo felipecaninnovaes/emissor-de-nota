@@ -115,6 +115,10 @@ pub struct ResumoNota {
     pub descricao: Option<String>,
     /// Último envio por e-mail que deu certo.
     pub email_enviado_em: Option<String>,
+    /// Data do pagamento (Receita Saúde): a informada ou, sem ela, a da emissão.
+    pub data_pagamento: Option<chrono::NaiveDate>,
+    /// `agora()` da última exportação para o Receita Saúde.
+    pub receita_saude_exportada_em: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -685,15 +689,17 @@ impl Banco {
     /// Notas da empresa (DPS e, quando autorizada, a NFS-e), mais recentes primeiro.
     /// `mes` no formato `AAAA-MM` filtra pela competência (ou pela data de criação da DPS sem nota).
     pub async fn listar_notas(&self, empresa_id: i64, mes: Option<&str>) -> Resultado<Vec<ResumoNota>> {
-        let linhas = sqlx::query(
+        let linhas = sqlx::query(&format!(
             "SELECT d.id, d.serie, d.numero, d.situacao, d.ultimo_erro, d.modelo_json, d.criado_em,
                     n.id, n.chave, n.numero, n.valor_servico, n.competencia,
-                    (SELECT MAX(criado_em) FROM envio_email WHERE nfse_id = n.id AND erro IS NULL)
+                    (SELECT MAX(criado_em) FROM envio_email WHERE nfse_id = n.id AND erro IS NULL),
+                    {}, d.receita_saude_exportada_em
              FROM dps d LEFT JOIN nfse n ON n.dps_id = d.id
              WHERE d.empresa_id = ? AND d.situacao <> 'reservada'
                AND (? IS NULL OR COALESCE(n.competencia, substr(d.criado_em, 1, 10)) LIKE ? || '%')
              ORDER BY d.id DESC LIMIT 500",
-        )
+            crate::receita_saude::DATA_PAGAMENTO
+        ))
         .bind(empresa_id)
         .bind(mes)
         .bind(mes)
@@ -721,6 +727,9 @@ impl Banco {
                         .or_else(|| modelo.as_ref().map(|m| m.valores.servico)),
                     competencia: r.get(11),
                     email_enviado_em: r.get(12),
+                    // Data ilegível não derruba a lista: a nota só fica sem data na tela.
+                    data_pagamento: crate::receita_saude::data_de(r.get(13)).unwrap_or_default(),
+                    receita_saude_exportada_em: r.get(14),
                     tomador: modelo.as_ref().and_then(|m| m.tomador.as_ref()).map(|t| t.nome.clone()),
                     descricao: modelo.map(|m| m.servico.descricao),
                 })

@@ -268,6 +268,7 @@
           <div class="barra-acoes">
             <button class="botao" id="conferir-cancelamentos" title="Consulta na Sefin se alguma nota autorizada da lista foi cancelada no portal nacional">Conferir cancelamentos</button>
             <button class="botao" id="abrir-pasta-mes">Abrir pasta</button>
+            <button class="botao" id="exportar-receita-saude" hidden title="Gera o arquivo de lote do Carnê-Leão com as notas das empresas de saúde">Receita Saúde</button>
             <span class="ajuda" id="notas-email-sem-config" hidden>Para enviar e-mail, configure em Configurações &gt; E-mail das notas.</span>
             <button class="botao" id="notas-email-lote" hidden>Enviar e-mail</button>
             <button class="botao perigo" id="notas-cancelar-lote" hidden>Cancelar selecionadas</button>
@@ -1417,6 +1418,50 @@
   </form>
 </dialog>
 
+<dialog id="dlg-data-pagamento" class="estreito" aria-labelledby="titulo-dlg-data-pagamento">
+  <form method="dialog" novalidate>
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-data-pagamento">Data do pagamento</h2>
+      <p class="ajuda" id="data-pagamento-nota-rotulo"></p>
+    </header>
+    <div class="dialogo-corpo">
+      <label for="data-pagamento-nota">Data do pagamento</label><input id="data-pagamento-nota" name="data" type="date" required>
+      <p class="ajuda">Vai para o arquivo do Receita Saúde; a nota emitida não muda. Se a nota já foi exportada, corrija
+        também o recibo no Carnê-Leão.</p>
+      <div id="erro-data-pagamento" class="aviso erro" role="alert" hidden></div>
+    </div>
+    <div class="acoes"><button class="botao" value="cancelar" formnovalidate>Cancelar</button><button class="botao primario" value="salvar">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-receita-saude" class="largo" aria-labelledby="titulo-dlg-receita-saude">
+  <form method="dialog" novalidate>
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-receita-saude">Exportar para o Receita Saúde</h2>
+      <p class="ajuda">Gera o arquivo de lote do Carnê-Leão com as notas autorizadas em Produção cujo pagamento cai no
+        período: um arquivo por empresa e por ano, com até 1000 recibos cada. As notas exportadas ficam marcadas.</p>
+    </header>
+    <div class="dialogo-corpo">
+      <fieldset class="bloco">
+        <legend>Empresas</legend>
+        <div id="receita-saude-empresas" class="grade"></div>
+      </fieldset>
+      <div class="grade">
+        <div class="c3"><label for="receita-saude-de">Pagamento de</label><input id="receita-saude-de" name="de" type="date" required></div>
+        <div class="c3"><label for="receita-saude-ate">Até</label><input id="receita-saude-ate" name="ate" type="date" required></div>
+        <div class="c6"><label for="receita-saude-pasta">Pasta</label>
+          <div class="com-botao"><input id="receita-saude-pasta" name="pasta" required autocomplete="off">
+            <button type="button" class="botao" data-escolher="#receita-saude-pasta">Escolher pasta…</button></div></div>
+        <div class="c12"><label class="linha-check"><input type="checkbox" id="receita-saude-incluir" name="incluir_exportadas"> Incluir as notas já exportadas</label>
+          <p class="aviso atencao" id="receita-saude-aviso-incluir" hidden>As notas já exportadas entram de novo no arquivo.
+            Se o arquivo anterior já foi importado no Carnê-Leão, o rendimento fica em dobro: exclua os recibos antigos antes.</p></div>
+      </div>
+      <div id="receita-saude-previa" aria-live="polite"></div>
+      <div id="erro-receita-saude" class="aviso erro" role="alert" hidden></div>
+    </div>
+    <div class="acoes"><button class="botao" value="cancelar" formnovalidate>Fechar</button><button type="button" class="botao" id="receita-saude-ver-previa">Ver prévia</button><button class="botao primario" value="salvar">Exportar</button></div>
+  </form>
+</dialog>
 <dialog id="dlg-confirmar" class="estreito" aria-labelledby="confirmar-texto">
   <form method="dialog" id="form-confirmar">
     <div class="dialogo-corpo"><p id="confirmar-texto" class="texto-confirmar"></p></div>

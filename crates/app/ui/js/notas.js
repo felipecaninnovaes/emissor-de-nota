@@ -14,6 +14,7 @@ import {
   preencherBeneficiario,
   preencherObra,
 } from "./emitir.js";
+import { abrirExportacao, dataBr, editarDataPagamento, empresasDeSaude } from "./receita_saude.js";
 import { atualizando } from "./atualizacao.js";
 import { preencherLocacao } from "./locacao.js";
 
@@ -64,6 +65,8 @@ export async function carregarNotas() {
 }
 
 async function desenharNotas(corpo) {
+  $("#exportar-receita-saude").hidden = !empresasDeSaude().length;
+  const saude = !!estado.empresa?.receita_saude;
   if (!estado.empresa) {
     notasCarregadas = [];
     corpo.innerHTML = linhaVazia(9, "Nenhuma empresa selecionada.", { ir: "empresas", texto: "Cadastrar empresa" });
@@ -94,6 +97,7 @@ async function desenharNotas(corpo) {
         if (n.situacao === "autorizada") {
           acoes.push({ acao: "conferir", texto: "Conferir na Sefin" });
           acoes.push({ acao: "substituir", texto: "Substituir nota" });
+          if (saude) acoes.push({ acao: "data-pagamento", texto: "Data do pagamento", menu: true });
           acoes.push({ acao: "cancelar", texto: "Cancelar nota", perigo: true });
         }
       }
@@ -108,6 +112,12 @@ async function desenharNotas(corpo) {
           ["Descrição", esc(n.descricao ?? "")],
           ["DPS", `<span class="dado">${esc(n.serie)}/${n.numero_dps}</span>`],
           ["E-mail", n.email_enviado_em ? `enviado em ${esc(dataHora(n.email_enviado_em))}` : ""],
+          ...(saude && n.nfse_id
+            ? [
+                ["Data do pagamento", esc(dataBr(n.data_pagamento))],
+                ["Receita Saúde", n.receita_saude_exportada_em ? `exportada em ${esc(dataHora(n.receita_saude_exportada_em))}` : "não exportada"],
+              ]
+            : []),
         ],
         motivo,
         erro: n.situacao === "rejeitada",
@@ -171,6 +181,8 @@ $("#conferir-cancelamentos").addEventListener("click", async () => {
   if (canceladas) await carregarNotas().catch((e) => toast(String(e), true));
 });
 
+$("#exportar-receita-saude").addEventListener("click", () => abrirExportacao($("#mes-notas").value, carregarNotas));
+
 $("#abrir-pasta-mes").addEventListener("click", async () => {
   const comArquivo = notasCarregadas.find((n) => n.nfse_id);
   if (comArquivo) return abrirNota(comArquivo.nfse_id, true);
@@ -200,6 +212,8 @@ $("#lista-notas").addEventListener("click", async (ev) => {
       return copiarNota(n);
     case "substituir":
       return substituirNota(n);
+    case "data-pagamento":
+      return editarDataPagamento(n, carregarNotas);
     case "diagnostico":
       try {
         await copiarTexto(await chamar("diagnostico_nota", { dpsId: n.dps_id }));

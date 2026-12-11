@@ -111,7 +111,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: testes dos DTOs em `comandos::emissao::testes` e `comandos::empresas::testes` (o pedido leva beneficiário e data). CA16 e CA17 conferidos no app.
   - Verificar: `just check` e `just run` em Homologação
 
-- [ ] **T10** — Telas de notas: data do pagamento e diálogo da exportação
+- [x] **T10** — Telas de notas: data do pagamento e diálogo da exportação
   - Requisitos: R7, R8, R12, R13, R14, R15
   - Arquivos:
     - `crates/app/src/comandos/receita_saude.rs` (`definir_data_pagamento`, `previa_receita_saude`, `exportar_receita_saude`);
