@@ -100,7 +100,11 @@ impl<C: Conector> Emissor<C> {
         t.push_str(&format!("Ambiente: {ambiente}\n"));
         t.push_str(&format!(
             "Leiaute da DPS: {}\n",
-            modelo.as_ref().map_or("?", |m| m.leiaute.codigo())
+            modelo.as_ref().map_or("?".into(), |m| format!(
+                "{} (versão {})",
+                m.leiaute.codigo(),
+                m.leiaute.versao()
+            ))
         ));
         t.push_str(&format!("Id: {}\n", mascarar_ids(&dps.id_dps)));
         t.push_str(&format!("Situação: {}\n", dps.situacao.como_texto()));

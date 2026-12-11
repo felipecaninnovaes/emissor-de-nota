@@ -77,7 +77,7 @@ pub struct UnidadeImobiliaria {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inscricao_imobiliaria: Option<String>,
     pub identificacao: IdentificacaoUnidade,
-    /// `gAjusteBCLocImoveis`: até 1.000.
+    /// `gAjusteBCLocImoveis`: até 10.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ajustes: Vec<AjusteBc>,
 }
@@ -530,6 +530,21 @@ mod testes {
         // O cadastro do imóvel usa as mesmas regras.
         let unidades = &imovel_de(&mut ajuste).unidades;
         assert_eq!(crate::modelo::erros_das_unidades(unidades).len(), 1);
+    }
+
+    /// O leiaute 1.02 limita `gAjusteBCLocImoveis` a 10 por unidade (eram 1.000 na 1.01).
+    #[test]
+    fn no_maximo_dez_ajustes_por_unidade() {
+        let mut dps = dps_aluguel();
+        let ajuste = AjusteBc {
+            tipo: TipoAjusteBc::Outros,
+            descricao: Some("Seguro incêndio".into()),
+            valor: Valor::parse("10").unwrap(),
+        };
+        imovel_de(&mut dps).unidades[0].ajustes = vec![ajuste.clone(); 10];
+        assert!(erros_em(&dps, "ibs_cbs.imovel.unidades[1].ajustes:").is_empty());
+        imovel_de(&mut dps).unidades[0].ajustes.push(ajuste);
+        assert_eq!(erros_em(&dps, "ibs_cbs.imovel.unidades[1].ajustes:").len(), 1);
     }
 
     #[test]

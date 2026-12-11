@@ -41,7 +41,11 @@ pub async fn obter_diagnostico(estado: State<'_, Estado>, app: tauri::AppHandle)
             ("Produção", Ambiente::Producao),
         ] {
             if let Ok(leiaute) = banco.leiaute_dps(ambiente).await {
-                t.push_str(&format!("Leiaute da DPS em {nome}: {}\n", leiaute.codigo()));
+                t.push_str(&format!(
+                    "Leiaute da DPS em {nome}: {} (versão {})\n",
+                    leiaute.codigo(),
+                    leiaute.versao()
+                ));
             }
         }
         if let Ok(pasta) = pasta_configurada(&estado).await {

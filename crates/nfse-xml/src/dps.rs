@@ -1,4 +1,4 @@
-//! Serialização da DPS na ordem exata do `xs:sequence` do leiaute 1.01.
+//! Serialização da DPS na ordem exata do `xs:sequence` do leiaute (1.02 na NT 009, 1.01 na NT 004).
 //!
 //! O XML sai sem espaços entre elementos e sem a assinatura; assinar depois com
 //! [`crate::assinar`] usando o Id devolvido.
@@ -96,7 +96,7 @@ pub fn gerar_dps(dps: &Dps) -> Result<(String, DpsId), DpsInvalida> {
     let id = dps.id().map_err(|e| DpsInvalida(vec![e.to_string()]))?;
 
     let nt009 = dps.leiaute == LeiauteDps::Nt009;
-    let mut x = Xml::raiz("DPS", "infDPS", id.as_str(), 2048);
+    let mut x = Xml::raiz("DPS", dps.leiaute.versao(), "infDPS", id.as_str(), 2048);
 
     x.campo("tpAmb", dps.ambiente.codigo());
     x.campo("dhEmi", dps.emissao.format("%Y-%m-%dT%H:%M:%S%:z").to_string());
@@ -464,7 +464,7 @@ mod testes {
         assert_eq!(id.as_str(), "DPS351110221122233300018100001000000000000001");
         let esperado = concat!(
             r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-            r#"<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">"#,
+            r#"<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">"#,
             r#"<infDPS Id="DPS351110221122233300018100001000000000000001">"#,
             "<tpAmb>2</tpAmb><dhEmi>2026-10-16T10:00:00-03:00</dhEmi><verAplic>emissor-nfse/0.1.0</verAplic>",
             "<serie>1</serie><nDPS>1</nDPS><dCompet>2026-10-16</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3511102</cLocEmi>",
@@ -547,6 +547,24 @@ mod testes {
         assert!(xml.contains("</prest><serv>"), "{xml}");
     }
 
+    /// A Produção Restrita (NT 009) só aceita a versão 1.02 (E1235 no `TVerNFSe` com a 1.01); a
+    /// Produção, no leiaute NT 004, continua na 1.01.
+    #[test]
+    fn versao_segue_o_leiaute() {
+        let mut dps = exemplo();
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(
+            xml.contains(r#"<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">"#),
+            "{xml}"
+        );
+        dps.leiaute = LeiauteDps::Nt004;
+        let (xml, _) = gerar_dps(&dps).unwrap();
+        assert!(
+            xml.contains(r#"<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">"#),
+            "{xml}"
+        );
+    }
+
     #[test]
     fn recusa_dps_invalida() {
         let mut dps = exemplo();
@@ -609,10 +627,11 @@ mod testes {
             motivo: "99".into(),
             descricao_motivo: Some("Valor do serviço informado errado".into()),
         });
-        // Chave de NFS-e de emitente com CNPJ alfanumérico (posições 7 a 20).
+        // Chave de NFS-e de emitente com CNPJ alfanumérico (posições 10 a 23). As letras ficam onde
+        // os dois pacotes as aceitam: o de 27/07 só nas posições 7 a 20, o 1.02 também nas 46 a 49.
         let mut substituta_alfanumerica = substituta.clone();
         substituta_alfanumerica.substituicao.as_mut().unwrap().chave_substituida =
-            "35111012ABC34501DE35000000000000126101234567890123".into();
+            "35111021212ABC345010135000000000001226100000101233".into();
         let mut substituta_sem_descricao = substituta.clone();
         substituta_sem_descricao.substituicao.as_mut().unwrap().motivo = "05".into();
         substituta_sem_descricao.substituicao.as_mut().unwrap().descricao_motivo = None;
@@ -719,9 +738,9 @@ mod testes {
         ];
         // Só pacotes de Produção Restrita: o de Produção (09/02/2026) tem o padrão da série com
         // `^...$`, que em XSD são literais, e recusa qualquer série.
-        for (leiaute, versao) in [
-            (LeiauteDps::Nt009, "v1.01-prodrest-20261124"),
-            (LeiauteDps::Nt004, "v1.01-prodrest-20260727"),
+        for (leiaute, versao, esquema) in [
+            (LeiauteDps::Nt009, "v1.02-prodrest-20261208", "DPS_v1.02.xsd"),
+            (LeiauteDps::Nt004, "v1.01-prodrest-20260727", "DPS_v1.01.xsd"),
         ] {
             for (i, dps) in casos.iter().cloned().enumerate() {
                 let mut dps = dps;
@@ -736,7 +755,7 @@ mod testes {
                     let saida = std::process::Command::new("xmllint")
                         .arg("--noout")
                         .arg("--schema")
-                        .arg(raiz.join("xsd").join(versao).join("DPS_v1.01.xsd"))
+                        .arg(raiz.join("xsd").join(versao).join(esquema))
                         .arg(&arquivo)
                         .output()
                         .unwrap();
@@ -751,7 +770,7 @@ mod testes {
         }
 
         // Locação (spec 0007): só existe no leiaute NT 009.
-        let versao = "v1.01-prodrest-20261124";
+        let versao = "v1.02-prodrest-20261208";
         let mut por_endereco = aluguel();
         {
             use nfse_core::locacao::{EnderecoImovel, IdentificacaoUnidade, TipoAjusteBc};
@@ -799,7 +818,7 @@ mod testes {
                 let saida = std::process::Command::new("xmllint")
                     .arg("--noout")
                     .arg("--schema")
-                    .arg(raiz.join("xsd").join(versao).join("DPS_v1.01.xsd"))
+                    .arg(raiz.join("xsd").join(versao).join("DPS_v1.02.xsd"))
                     .arg(&arquivo)
                     .output()
                     .unwrap();
@@ -886,9 +905,9 @@ mod testes {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let dir = std::env::temp_dir().join("nfse-xml-xsd");
         std::fs::create_dir_all(&dir).unwrap();
-        for (leiaute, versao) in [
-            (LeiauteDps::Nt009, "v1.01-prodrest-20261124"),
-            (LeiauteDps::Nt004, "v1.01-prodrest-20260727"),
+        for (leiaute, versao, esquema) in [
+            (LeiauteDps::Nt009, "v1.02-prodrest-20261208", "DPS_v1.02.xsd"),
+            (LeiauteDps::Nt004, "v1.01-prodrest-20260727", "DPS_v1.01.xsd"),
         ] {
             let mut dps = exemplo();
             dps.leiaute = leiaute;
@@ -899,7 +918,7 @@ mod testes {
                 let saida = std::process::Command::new("xmllint")
                     .arg("--noout")
                     .arg("--schema")
-                    .arg(raiz.join("xsd").join(versao).join("DPS_v1.01.xsd"))
+                    .arg(raiz.join("xsd").join(versao).join(esquema))
                     .arg(&arquivo)
                     .output()
                     .unwrap();

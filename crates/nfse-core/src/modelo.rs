@@ -1,4 +1,4 @@
-//! Modelo da DPS (leiaute 1.01) com os grupos que o emissor usa: prestador emitente,
+//! Modelo da DPS (leiaute 1.02, NT 009, e 1.01, NT 004) com os grupos que o emissor usa: prestador emitente,
 //! tomador nacional, um serviço, ISSQN (com retenção), retenções federais, total de
 //! tributos e o grupo IBS/CBS.
 //!
@@ -14,9 +14,6 @@ use serde::{Deserialize, Serialize};
 use crate::dps::{DpsId, DpsIdInvalido, Inscricao};
 use crate::locacao::{BemMovel, IdentificacaoUnidade, Imovel, TipoLocacao, UnidadeImobiliaria};
 use crate::{Cnpj, Cpf, Percentual, Valor};
-
-/// Versão do leiaute gerado (`DPS/@versao`).
-pub const VERSAO_LEIAUTE: &str = "1.01";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -41,7 +38,8 @@ impl Ambiente {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LeiauteDps {
-    /// NT 009: `finNFSe` em `infDPS`, `cNBS` antes de `xDescServ`, `CST` e `cClassTrib` em `IBSCBS/valores/trib`.
+    /// NT 009 (versão 1.02 do leiaute): `finNFSe` em `infDPS`, `cNBS` antes de `xDescServ`, `CST` e
+    /// `cClassTrib` em `IBSCBS/valores/trib`.
     #[default]
     Nt009,
     /// NT 004 (com `tpRetPisCofins` da NT 007): o leiaute vigente em Produção até a NT 009 entrar.
@@ -62,6 +60,16 @@ impl LeiauteDps {
             "nt009" => Some(LeiauteDps::Nt009),
             "nt004" => Some(LeiauteDps::Nt004),
             _ => None,
+        }
+    }
+
+    /// Versão do leiaute (`DPS/@versao` e `pedRegEvento/@versao`). Desde 07/12/2026 a Produção
+    /// Restrita só aceita a 1.02 (E1235 no `TVerNFSe` com a 1.01); a Produção recebe a 1.01
+    /// (NT 004) no ambiente em que o app emite.
+    pub fn versao(self) -> &'static str {
+        match self {
+            LeiauteDps::Nt009 => "1.02",
+            LeiauteDps::Nt004 => "1.01",
         }
     }
 
@@ -836,8 +844,9 @@ fn validar_unidades(v: &mut Validador, prefixo: &str, unidades: &[UnidadeImobili
                 v.opcional_texto_xsd(&campo("endereco.bairro"), &e.bairro, 1, 60);
             }
         }
-        if u.ajustes.len() > 1000 {
-            v.erro(&campo("ajustes"), "no máximo 1.000 ajustes por unidade");
+        // `gAjusteBCLocImoveis`: até 10 por unidade no leiaute 1.02 (eram 1.000 na 1.01).
+        if u.ajustes.len() > 10 {
+            v.erro(&campo("ajustes"), "no máximo 10 ajustes por unidade");
         }
         for (k, a) in u.ajustes.iter().enumerate() {
             let campo = campo(&format!("ajustes[{}]", k + 1));

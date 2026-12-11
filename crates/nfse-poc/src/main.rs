@@ -295,6 +295,7 @@ async fn main() -> Result<()> {
             let cnpj = cert.info().cnpj.clone().context("o certificado não tem CNPJ")?;
             let pedido = nfse_xml::PedidoCancelamento {
                 ambiente: ambiente.into(),
+                leiaute: nfse_core::modelo::LeiauteDps::padrao(ambiente.into()),
                 versao_aplicativo: concat!("emissor-nfse/", env!("CARGO_PKG_VERSION")).into(),
                 quando: nfse_emissor::agora_brasilia(),
                 autor: nfse_core::modelo::Documento::Cnpj(cnpj),

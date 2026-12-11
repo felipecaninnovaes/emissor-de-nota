@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, FixedOffset};
 
-use nfse_core::modelo::{Ambiente, Documento};
+use nfse_core::modelo::{Ambiente, Documento, LeiauteDps};
 
 use crate::dps::NS_NFSE;
 use crate::escrita::Xml;
@@ -48,6 +48,8 @@ impl MotivoCancelamento {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PedidoCancelamento {
     pub ambiente: Ambiente,
+    /// Leiaute em uso no ambiente: dá a `versao` do pedido, que a Sefin confere como a da DPS.
+    pub leiaute: LeiauteDps,
     pub versao_aplicativo: String,
     pub quando: DateTime<FixedOffset>,
     /// Quem pede: o prestador emitente.
@@ -87,7 +89,7 @@ pub fn gerar_pedido_cancelamento(p: &PedidoCancelamento) -> Result<(String, Stri
     conferir_justificativa(&p.descricao)?;
     let descricao = p.descricao.trim();
     let id = format!("PRE{}101101", p.chave);
-    let mut x = Xml::raiz("pedRegEvento", "infPedReg", &id, 768);
+    let mut x = Xml::raiz("pedRegEvento", p.leiaute.versao(), "infPedReg", &id, 768);
     x.campo("tpAmb", p.ambiente.codigo());
     x.campo("verAplic", &p.versao_aplicativo);
     x.campo("dhEvento", p.quando.format("%Y-%m-%dT%H:%M:%S%:z").to_string());
@@ -150,6 +152,7 @@ pub(crate) mod testes {
     pub fn pedido() -> PedidoCancelamento {
         PedidoCancelamento {
             ambiente: Ambiente::Producao,
+            leiaute: LeiauteDps::Nt004,
             versao_aplicativo: "emissor-nfse/0.1.0".into(),
             quando: DateTime::parse_from_rfc3339("2026-10-16T16:30:00-03:00").unwrap(),
             autor: Documento::Cnpj(Cnpj::parse("11222333000181").unwrap()),
@@ -192,6 +195,14 @@ pub(crate) mod testes {
                 "<xMotivo>Nota emitida em teste de integração</xMotivo></e101101></infPedReg></pedRegEvento>"
             )
         );
+        // A versão segue o leiaute do ambiente: a Produção Restrita só aceita a 1.02 (E1235).
+        let mut p = pedido();
+        p.leiaute = LeiauteDps::Nt009;
+        let (xml, _) = gerar_pedido_cancelamento(&p).unwrap();
+        assert!(
+            xml.contains(r#"xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">"#),
+            "{xml}"
+        );
         // Texto livre escapado pelo mesmo escritor da DPS.
         let mut p = pedido();
         p.descricao = "Serviço A & B <cancelado>".into();
@@ -207,19 +218,32 @@ pub(crate) mod testes {
     fn valida_no_xsd_oficial() {
         let pfx = include_bytes!("../../nfse-cert/tests/fixtures/teste-ecnpj-aes.pfx");
         let cert = nfse_cert::CertificadoA1::carregar(pfx, "1234").unwrap();
-        let (xml, id) = gerar_pedido_cancelamento(&pedido()).unwrap();
-        let assinado = crate::assinar(&xml, &id, &cert).unwrap();
-        let arquivo = std::env::temp_dir().join("nfse-pedido-cancelamento.xml");
-        std::fs::write(&arquivo, assinado).unwrap();
-        let xsd = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../xsd/v1.01-prodrest-20261124/pedRegEvento_v1.01.xsd");
-        let saida = std::process::Command::new("xmllint")
-            .args(["--noout", "--schema"])
-            .arg(xsd)
-            .arg(&arquivo)
-            .output()
-            .unwrap();
-        assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stderr));
+        // Cada leiaute no pacote do seu ambiente: o 1.02 recusa `versao="1.01"` e vice-versa.
+        for (leiaute, xsd) in [
+            (LeiauteDps::Nt009, "v1.02-prodrest-20261208/pedRegEvento_v1.02.xsd"),
+            (LeiauteDps::Nt004, "v1.01-prodrest-20260727/pedRegEvento_v1.01.xsd"),
+        ] {
+            let mut p = pedido();
+            p.leiaute = leiaute;
+            let (xml, id) = gerar_pedido_cancelamento(&p).unwrap();
+            let assinado = crate::assinar(&xml, &id, &cert).unwrap();
+            let arquivo = std::env::temp_dir().join("nfse-pedido-cancelamento.xml");
+            std::fs::write(&arquivo, assinado).unwrap();
+            let xsd = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../xsd")
+                .join(xsd);
+            let saida = std::process::Command::new("xmllint")
+                .args(["--noout", "--schema"])
+                .arg(xsd)
+                .arg(&arquivo)
+                .output()
+                .unwrap();
+            assert!(
+                saida.status.success(),
+                "{leiaute:?}: {}",
+                String::from_utf8_lossy(&saida.stderr)
+            );
+        }
     }
 
     #[test]

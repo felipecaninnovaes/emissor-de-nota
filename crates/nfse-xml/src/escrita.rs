@@ -6,14 +6,15 @@
 pub(crate) struct Xml(pub(crate) String);
 
 impl Xml {
-    /// Declaração XML e as tags de abertura da raiz e do grupo assinado (`Id`).
-    pub(crate) fn raiz(raiz: &str, grupo: &str, id: &str, capacidade: usize) -> Self {
+    /// Declaração XML e as tags de abertura da raiz (com a `versao` do leiaute) e do grupo
+    /// assinado (`Id`).
+    pub(crate) fn raiz(raiz: &str, versao: &str, grupo: &str, id: &str, capacidade: usize) -> Self {
         let mut x = Xml(String::with_capacity(capacidade));
         x.0.push_str(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
         x.0.push_str(&format!(
             r#"<{raiz} xmlns="{}" versao="{}"><{grupo} Id="{id}">"#,
             crate::dps::NS_NFSE,
-            nfse_core::modelo::VERSAO_LEIAUTE,
+            versao,
         ));
         x
     }

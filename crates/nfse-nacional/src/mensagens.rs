@@ -48,7 +48,10 @@ pub fn orientacao(codigo: &str) -> Option<&'static str> {
             "A alíquota do ISS não pode ir na DPS de prestador não optante do Simples Nacional: a Sefin              usa a do município. Se a nota foi emitida por versão anterior à 1.8.1, atualize o emissor;              senão, informe o suporte."
         }
         "E1235" => {
-            "A Sefin recusou a estrutura do XML da DPS (o texto mostra o elemento fora de lugar).              Costuma ser o leiaute da DPS: em Configurações → Leiaute da DPS, troque entre NT 009 e NT 004              para o ambiente da nota e emita de novo; se persistir, informe o suporte."
+            "A Sefin recusou a estrutura do XML da DPS (o texto mostra o elemento ou atributo recusado). \
+             Se citar o atributo 'versao' (TVerNFSe), o ambiente passou a outra versão do leiaute: \
+             atualize o emissor. Senão, costuma ser o leiaute da DPS: em Configurações → Leiaute da DPS, \
+             troque entre NT 009 e NT 004 para o ambiente da nota e emita de novo; se persistir, informe o suporte."
         }
         "E2400" => {
             "Identificador da DPS mal formado. Se apareceu ao verificar uma DPS ou ao consultar a numeração, \n                    atualize o emissor; senão, informe o suporte."

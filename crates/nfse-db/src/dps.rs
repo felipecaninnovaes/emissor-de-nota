@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
-use nfse_core::modelo::{Ambiente, VERSAO_LEIAUTE};
+use nfse_core::modelo::{Ambiente, LeiauteDps};
 use nfse_core::{Dps, DpsId, Valor};
 
 use crate::empresas::{ambiente_de, ambiente_texto, empresa_em};
@@ -186,6 +186,14 @@ impl Banco {
         let inscricao = nfse_core::Inscricao::Cnpj(empresa.cnpj.clone());
         let id_dps = DpsId::novo(&empresa.municipio_emissor, &inscricao, &empresa.serie, numero as u64)
             .map_err(|e| ErroBanco::Regra(e.to_string()))?;
+        // Versão do leiaute escolhido para o ambiente, o mesmo que o emissor usa para gerar a DPS.
+        let leiaute: Option<String> = sqlx::query_scalar("SELECT valor FROM configuracao WHERE chave = ?")
+            .bind(crate::chave_leiaute(empresa.ambiente))
+            .fetch_optional(&mut *tx)
+            .await?;
+        let leiaute = leiaute
+            .and_then(|c| LeiauteDps::do_codigo(&c))
+            .unwrap_or_else(|| LeiauteDps::padrao(empresa.ambiente));
         let agora = agora();
         let id: i64 = sqlx::query(
             "INSERT INTO dps (empresa_id, ambiente, serie, numero, id_dps, situacao, versao_leiaute, criado_em, atualizado_em)
@@ -196,7 +204,7 @@ impl Banco {
         .bind(&empresa.serie)
         .bind(numero)
         .bind(id_dps.as_str())
-        .bind(VERSAO_LEIAUTE)
+        .bind(leiaute.versao())
         .bind(&agora)
         .bind(&agora)
         .fetch_one(&mut *tx)
@@ -890,6 +898,27 @@ pub(crate) mod testes {
         assert_eq!(producao.ambiente, Ambiente::Producao);
         // No mesmo ambiente continua sem repetir.
         assert_eq!(banco.reservar_dps(empresa.id).await.unwrap().numero, 2);
+    }
+
+    #[tokio::test]
+    async fn versao_do_leiaute_gravada_na_reserva() {
+        // A Produção Restrita (padrão NT 009) recebe a 1.02; a NT 004 continua 1.01.
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let versao = async |id: i64| -> String {
+            sqlx::query_scalar("SELECT versao_leiaute FROM dps WHERE id = ?")
+                .bind(id)
+                .fetch_one(&banco.pool)
+                .await
+                .unwrap()
+        };
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        assert_eq!(versao(r.id).await, "1.02");
+        banco
+            .definir_leiaute_dps(Ambiente::Homologacao, LeiauteDps::Nt004)
+            .await
+            .unwrap();
+        let r = banco.reservar_dps(empresa.id).await.unwrap();
+        assert_eq!(versao(r.id).await, "1.01");
     }
 
     #[tokio::test]

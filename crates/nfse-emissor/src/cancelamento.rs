@@ -30,6 +30,7 @@ impl<C: Conector> Emissor<C> {
         let (cert, sefin, assinante) = self.conectar(&empresa, dps.ambiente).await?;
         let pedido = PedidoCancelamento {
             ambiente: dps.ambiente,
+            leiaute: self.banco.leiaute_dps(dps.ambiente).await?,
             versao_aplicativo: self.versao_aplicativo.clone(),
             quando: agora_brasilia(),
             autor: Documento::Cnpj(empresa.cnpj.clone()),
