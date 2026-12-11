@@ -20,7 +20,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: `empresas::testes::empresas_existentes_ficam_com_certificado_proprio` (CA4), `como_texto`/`FromStr`
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T4** — e-CPF como certificado próprio e conferência comum
+- [x] **T4** — e-CPF como certificado próprio e conferência comum
   - Requisitos: R11
   - Arquivos: `crates/nfse-db/src/empresas.rs` (`conferir_certificado`, `importar_certificado`, `CertificadoImportado`), `crates/app/src/comandos/empresas.rs` (assinatura)
   - Teste: CA15, CA16, CA17, CA2 (com o gerador)

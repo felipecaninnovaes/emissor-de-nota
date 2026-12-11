@@ -6,7 +6,7 @@ use sqlx::sqlite::SqliteRow;
 
 use nfse_cert::{CertificadoA1, InfoCertificado};
 use nfse_core::modelo::{Ambiente, RegimeTributario};
-use nfse_core::{ChavePix, Cnpj};
+use nfse_core::{ChavePix, Cnpj, Inscricao};
 
 use crate::{Banco, Cofre, ErroBanco, Resultado, agora, auditar_em, de_json, json};
 
@@ -179,6 +179,33 @@ pub enum Exclusao {
     Arquivada {
         notas: i64,
     },
+}
+
+/// Resultado da importação de um certificado: os dados dele e o que o operador precisa saber.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CertificadoImportado {
+    pub info: InfoCertificado,
+    pub avisos: Vec<String>,
+}
+
+/// O que o certificado da empresa e o do escritório conferem na importação: documento ICP-Brasil
+/// (e-CNPJ ou e-CPF), uso Client Authentication e validade. Devolve o documento do titular.
+pub(crate) fn conferir_certificado(info: &InfoCertificado) -> Resultado<Inscricao> {
+    let documento = info.inscricao().ok_or_else(|| {
+        ErroBanco::Regra("o certificado não tem CNPJ nem CPF ICP-Brasil; use um e-CNPJ ou e-CPF A1".into())
+    })?;
+    if !info.client_auth {
+        return Err(ErroBanco::Regra(
+            "o certificado não tem uso Client Authentication; a Sefin vai recusar".into(),
+        ));
+    }
+    if info.vencido_em(Utc::now()) {
+        return Err(ErroBanco::Regra(format!(
+            "certificado vencido em {}",
+            info.valido_ate.format("%d/%m/%Y")
+        )));
+    }
+    Ok(documento)
 }
 
 /// Linha do painel de vencimentos.
@@ -433,35 +460,36 @@ impl Banco {
         Ok(())
     }
 
-    /// Importa o .pfx: confere senha, CNPJ (mesma raiz), EKU Client Authentication e validade;
-    /// guarda cifrado e passa a ser o certificado ativo (o anterior fica no histórico).
+    /// Importa o .pfx: confere senha, documento, EKU Client Authentication e validade; guarda cifrado e
+    /// passa a ser o certificado ativo (o anterior fica no histórico). O e-CNPJ tem de ser da mesma
+    /// raiz da empresa; o e-CPF é aceito sem conferir o vínculo, com um aviso (ADR 0021).
     pub async fn importar_certificado(
         &self,
         cofre: &Cofre,
         empresa_id: i64,
         pfx: &[u8],
         senha: &str,
-    ) -> Resultado<InfoCertificado> {
+    ) -> Resultado<CertificadoImportado> {
         let empresa = self.empresa(empresa_id).await?;
         let cert = CertificadoA1::carregar(pfx, senha)?;
         let info = cert.info().clone();
-        if !info.pertence_a(&empresa.cnpj) {
-            let do_cert = info.cnpj.as_ref().map_or("sem CNPJ".to_owned(), |c| c.to_string());
+        if let Some(cnpj) = &info.cnpj
+            && !info.pertence_a(&empresa.cnpj)
+        {
             return Err(ErroBanco::Regra(format!(
-                "o certificado é de {do_cert}, não da empresa {}",
+                "o certificado é de {cnpj}, não da empresa {}",
                 empresa.cnpj
             )));
         }
-        if !info.client_auth {
-            return Err(ErroBanco::Regra(
-                "o certificado não tem uso Client Authentication; a Sefin vai recusar".into(),
+        let documento = conferir_certificado(&info)?;
+        let mut avisos = Vec::new();
+        if let Inscricao::Cpf(cpf) = &documento {
+            avisos.push(format!(
+                "Certificado e-CPF de {} (CPF {cpf}), em uso experimental: o emissor não confere se o CPF é \
+                 do responsável legal da empresa ou tem procuração dela. Quem decide é a Sefin, no envio \
+                 (rejeição E0718).",
+                info.titular
             ));
-        }
-        if info.vencido_em(Utc::now()) {
-            return Err(ErroBanco::Regra(format!(
-                "certificado vencido em {}",
-                info.valido_ate.format("%d/%m/%Y")
-            )));
         }
 
         let pfx_cifrado = cofre.cifrar(pfx, &contexto_certificado(empresa_id, &info.thumbprint, "pfx"))?;
@@ -476,17 +504,19 @@ impl Banco {
             .execute(&mut *tx)
             .await?;
         sqlx::query(
-            "INSERT INTO certificado (empresa_id, pfx_cifrado, senha_cifrada, thumbprint, titular, emissor, valido_de,
-                 valido_ate, ativo, importado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+            "INSERT INTO certificado (empresa_id, pfx_cifrado, senha_cifrada, thumbprint, titular, documento, emissor,
+                 valido_de, valido_ate, ativo, importado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
              ON CONFLICT (empresa_id, thumbprint) DO UPDATE SET pfx_cifrado = excluded.pfx_cifrado,
-                 senha_cifrada = excluded.senha_cifrada, ativo = 1, importado_em = excluded.importado_em",
+                 senha_cifrada = excluded.senha_cifrada, documento = excluded.documento, ativo = 1,
+                 importado_em = excluded.importado_em",
         )
         .bind(empresa_id)
         .bind(pfx_cifrado)
         .bind(senha_cifrada)
         .bind(&info.thumbprint)
         .bind(&info.titular)
+        .bind(documento.as_str())
         .bind(&info.emissor)
         .bind(crate::data_gravada(info.valido_de))
         .bind(crate::data_gravada(info.valido_ate))
@@ -495,7 +525,7 @@ impl Banco {
         .await?;
         auditar_em(&mut tx, "certificado_importado", empresa_id, &info.thumbprint).await?;
         tx.commit().await?;
-        Ok(info)
+        Ok(CertificadoImportado { info, avisos })
     }
 
     /// Abre o certificado ativo da empresa (decifrado só em memória).
@@ -745,10 +775,12 @@ pub(crate) mod testes {
     #[tokio::test]
     async fn certificado_cifrado_e_reaberto() {
         let (banco, cofre, empresa) = banco_com_empresa().await;
-        let info = banco
+        let importado = banco
             .importar_certificado(&cofre, empresa.id, PFX, "1234")
             .await
             .unwrap();
+        assert!(importado.avisos.is_empty(), "e-CNPJ da empresa não tem aviso");
+        let info = importado.info;
         assert!(info.client_auth);
 
         // O .pfx não fica em claro no banco.
@@ -829,6 +861,89 @@ pub(crate) mod testes {
             .await
             .unwrap_err();
         assert!(matches!(erro, ErroBanco::Regra(m) if m.contains("não da empresa")));
+    }
+
+    /// CA15 (spec 0005): e-CPF aceito como certificado próprio, com o aviso do vínculo.
+    #[tokio::test]
+    async fn ecpf_aceito_como_certificado_proprio_com_aviso() {
+        let (banco, cofre, empresa) = banco_com_empresa().await;
+        let pfx = nfse_cert::teste::PfxDeTeste::ecpf("52998224725").gerar("1234");
+        let importado = banco
+            .importar_certificado(&cofre, empresa.id, &pfx, "1234")
+            .await
+            .unwrap();
+        assert_eq!(importado.avisos.len(), 1);
+        assert!(importado.avisos[0].contains("CPF 529.982.247-25"));
+        assert!(importado.avisos[0].contains("responsável legal") && importado.avisos[0].contains("procuração"));
+        let cert = banco.certificado_ativo(&cofre, empresa.id).await.unwrap();
+        assert_eq!(cert.info().thumbprint, importado.info.thumbprint);
+        let documento: Option<String> = sqlx::query("SELECT documento FROM certificado WHERE ativo = 1")
+            .fetch_one(banco.pool())
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(documento.as_deref(), Some("52998224725"));
+    }
+
+    /// CA16 e CA17 (spec 0005): e-CNPJ de outra raiz e certificado sem documento continuam recusados.
+    #[tokio::test]
+    async fn recusa_ecnpj_de_outra_raiz_e_certificado_sem_documento() {
+        let (banco, cofre, empresa) = banco_com_empresa().await;
+        let outra_raiz = nfse_cert::teste::PfxDeTeste::ecnpj("12ABC34501DE35").gerar("1234");
+        let erro = banco
+            .importar_certificado(&cofre, empresa.id, &outra_raiz, "1234")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&erro, ErroBanco::Regra(m) if m.contains("não da empresa")),
+            "{erro}"
+        );
+        let sem = nfse_cert::teste::PfxDeTeste::sem_documento().gerar("1234");
+        let erro = banco
+            .importar_certificado(&cofre, empresa.id, &sem, "1234")
+            .await
+            .unwrap_err();
+        assert!(matches!(&erro, ErroBanco::Regra(m) if m.contains("nem CPF")), "{erro}");
+        let ativos: i64 = sqlx::query("SELECT COUNT(*) FROM certificado")
+            .fetch_one(banco.pool())
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(ativos, 0);
+    }
+
+    /// Mensagens da conferência comum (as mesmas do certificado do escritório, CA2).
+    #[tokio::test]
+    async fn recusa_vencido_sem_client_auth_e_senha_errada() {
+        let (banco, cofre, empresa) = banco_com_empresa().await;
+        let casos = [
+            (
+                nfse_cert::teste::PfxDeTeste::ecpf("52998224725")
+                    .vencido()
+                    .gerar("1234"),
+                "1234",
+                "vencido em",
+            ),
+            (
+                nfse_cert::teste::PfxDeTeste::ecpf("52998224725")
+                    .sem_client_auth()
+                    .gerar("1234"),
+                "1234",
+                "Client Authentication",
+            ),
+            (
+                nfse_cert::teste::PfxDeTeste::ecpf("52998224725").gerar("1234"),
+                "errada",
+                "senha incorreta",
+            ),
+        ];
+        for (pfx, senha, trecho) in casos {
+            let erro = banco
+                .importar_certificado(&cofre, empresa.id, &pfx, senha)
+                .await
+                .unwrap_err();
+            assert!(erro.to_string().contains(trecho), "{erro}");
+        }
     }
 
     #[tokio::test]

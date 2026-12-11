@@ -25,10 +25,13 @@ zeroize = "1"
 
 [features]
 # Expõe utilitários de teste (cofre com Argon2 leve) para outros crates.
-teste = []
+teste = ["nfse-cert/teste"]
 
 [build-dependencies]
 # Sem esta linha o build de host (macros do sqlx) compila o libsqlite3-sys sem as features
 # "bundled" e tenta linkar o SQLite do sistema; falha no Windows. Precisa existir um build.rs
 # no crate (já existe, para as migrações) para a build-dependency valer. Ver docs/decisoes/0013.
 libsqlite3-sys = { version = "0.30.1", features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+nfse-cert = { version = "0.1.0", path = "../nfse-cert", features = ["teste"] }

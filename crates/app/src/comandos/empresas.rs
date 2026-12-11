@@ -138,20 +138,34 @@ pub async fn importar_certificado(
     empresa_id: i64,
     pfx: Vec<u8>,
     senha: String,
-) -> R<CertificadoDto> {
+) -> R<CertificadoImportadoDto> {
     let senha = zeroize::Zeroizing::new(senha);
     let guarda = emissor!(estado);
     let cofre = guarda.as_ref().expect("verificado").cofre();
-    let info = estado
+    let importado = estado
         .banco()?
         .importar_certificado(cofre, empresa_id, &pfx, &senha)
         .await
         .map_err(texto)?;
-    Ok(CertificadoDto {
-        dias_para_vencer: info.dias_para_vencer(Utc::now()),
-        valido_ate: info.valido_ate.format("%d/%m/%Y").to_string(),
-        titular: info.titular,
-    })
+    Ok(CertificadoImportadoDto::de(importado))
+}
+
+/// Certificado recém-importado, com os avisos para o operador (e-CPF, troca de documento).
+#[derive(Serialize)]
+pub struct CertificadoImportadoDto {
+    titular: String,
+    valido_ate: String,
+    avisos: Vec<String>,
+}
+
+impl CertificadoImportadoDto {
+    pub(crate) fn de(importado: nfse_db::empresas::CertificadoImportado) -> Self {
+        Self {
+            valido_ate: importado.info.valido_ate.format("%d/%m/%Y").to_string(),
+            titular: importado.info.titular,
+            avisos: importado.avisos,
+        }
+    }
 }
 
 /// Exclui a empresa (sem notas) ou arquiva (com notas); devolve a mensagem para o operador.

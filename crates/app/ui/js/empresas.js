@@ -202,7 +202,7 @@ export function importarCertificado(empresa) {
     if (!pfxEscolhido) throw new ErroCampo("arquivo", "Escolha o arquivo do certificado.");
     const info = await chamar("importar_certificado", { empresaId: empresa.id, pfx: pfxEscolhido, senha: d.senha });
     form.elements.senha.value = "";
-    toast(`Certificado de ${info.titular} importado (válido até ${info.valido_ate}).`);
+    toast([`Certificado de ${info.titular} importado (válido até ${info.valido_ate}).`, ...info.avisos].join(" "));
     return async () => {
       await carregarEmpresas();
       await renderizarEmpresas();

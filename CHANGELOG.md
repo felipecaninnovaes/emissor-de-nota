@@ -4,6 +4,8 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Empresas → Certificado: a empresa pode usar como certificado próprio o e-CPF do responsável legal ou de um procurador, em uso experimental. A importação avisa que o emissor não confere o vínculo do CPF com a empresa; quem decide é a Sefin, no envio (rejeição E0718). O e-CNPJ continua tendo de ser da empresa (mesma raiz do CNPJ). Muda o esquema do banco: migração 0012.
+
 ## 1.23.0
 
 O aplicativo passa a se chamar FCN Emissor NFS-e, a emissão copiada de uma nota traz o serviço usado nela, a troca do serviço em Emitir pergunta antes de apagar a descrição e a alíquota do ISS 0% vale como "sem alíquota". Muda o esquema do banco: coluna `servico_id` na tabela `dps`, criada ao abrir o banco, sem nova migração.

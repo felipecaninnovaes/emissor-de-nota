@@ -23,6 +23,29 @@ pub enum Inscricao {
 }
 
 impl Inscricao {
+    /// CNPJ (14 caracteres) ou CPF (11 dígitos) sem pontuação, como vai para o banco.
+    pub fn parse(entrada: &str) -> Result<Self, crate::DocumentoInvalido> {
+        match Cnpj::parse(entrada) {
+            Ok(c) => Ok(Inscricao::Cnpj(c)),
+            Err(erro_cnpj) => Cpf::parse(entrada).map(Inscricao::Cpf).map_err(|erro_cpf| {
+                // O erro do documento com o tamanho certo diz mais do que o de tamanho.
+                if matches!(erro_cpf, crate::DocumentoInvalido::Tamanho { .. }) {
+                    erro_cnpj
+                } else {
+                    erro_cpf
+                }
+            }),
+        }
+    }
+
+    /// O documento sem pontuação.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Inscricao::Cnpj(c) => c.as_str(),
+            Inscricao::Cpf(c) => c.as_str(),
+        }
+    }
+
     fn tipo(&self) -> char {
         match self {
             Inscricao::Cpf(_) => '1',
@@ -34,6 +57,16 @@ impl Inscricao {
         match self {
             Inscricao::Cnpj(c) => c.as_str().to_owned(),
             Inscricao::Cpf(c) => format!("000{}", c.as_str()),
+        }
+    }
+}
+
+/// "CNPJ 11.222.333/0001-81" ou "CPF 529.982.247-25".
+impl fmt::Display for Inscricao {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Inscricao::Cnpj(c) => write!(f, "CNPJ {c}"),
+            Inscricao::Cpf(c) => write!(f, "CPF {c}"),
         }
     }
 }
@@ -126,6 +159,21 @@ impl fmt::Display for DpsId {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn inscricao_em_texto() {
+        let cnpj = Inscricao::parse("11.222.333/0001-81").unwrap();
+        assert_eq!(cnpj.as_str(), "11222333000181");
+        assert_eq!(cnpj.to_string(), "CNPJ 11.222.333/0001-81");
+        let cpf = Inscricao::parse("52998224725").unwrap();
+        assert_eq!(cpf, Inscricao::Cpf(Cpf::parse("52998224725").unwrap()));
+        assert_eq!(cpf.to_string(), "CPF 529.982.247-25");
+        assert_eq!(
+            Inscricao::parse("52998224700"),
+            Err(crate::DocumentoInvalido::DigitoVerificador)
+        );
+        assert!(Inscricao::parse("123").is_err());
+    }
 
     #[test]
     fn id_cnpj() {
