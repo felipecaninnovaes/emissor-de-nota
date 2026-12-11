@@ -157,6 +157,7 @@ pub async fn salvar_recorrencia(estado: State<'_, Estado>, recorrencia: Recorren
             descricao: vazio_para_none(recorrencia.descricao),
             informacoes_complementares: vazio_para_none(recorrencia.informacoes_complementares),
             obra: recorrencia.obra,
+            beneficiario: None,
         })
         .await
         .map_err(texto)

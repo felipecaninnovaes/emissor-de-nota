@@ -946,6 +946,7 @@ pub(crate) mod testes {
                 descricao: None,
                 informacoes_complementares: None,
                 obra: None,
+                beneficiario: None,
             })
             .await
             .unwrap();

@@ -35,7 +35,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - valor no teto e acima dele.
   - Verificar: `just test -p nfse-core`
 
-- [ ] **T4** — Banco: migração 0012, ajustes da `dps`, empresa, recorrência e transferência
+- [x] **T4** — Banco: migração 0012, ajustes da `dps`, empresa, recorrência e transferência
   - Requisitos: R1, R2, R3 (recorrência), R7, R12, R16
   - Arquivos:
     - `crates/nfse-db/migrations/0012_receita_saude.sql` (novo, CRLF);

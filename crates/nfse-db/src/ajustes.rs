@@ -13,7 +13,36 @@ pub(crate) async fn aplicar(pool: &SqlitePool) -> Resultado<()> {
     dps_resposta_sefin(pool).await?;
     dps_chave_recebida(pool).await?;
     dps_situacao_encerrada(pool).await?;
-    dps_servico_id(pool).await
+    dps_servico_id(pool).await?;
+    dps_pago_em(pool).await?;
+    dps_receita_saude_exportada_em(pool).await
+}
+
+/// Coluna `dps.pago_em` (`AAAA-MM-DD`): data do pagamento das notas de empresa de saúde, só no banco
+/// (ADR 0021). Sem ela, vale a data de emissão. Depois de [`dps_situacao_encerrada`], como as outras.
+async fn dps_pago_em(pool: &SqlitePool) -> Resultado<()> {
+    acrescentar_coluna_dps(pool, "pago_em").await
+}
+
+/// Coluna `dps.receita_saude_exportada_em` (`agora()`): quando a nota entrou num arquivo do Receita
+/// Saúde (spec 0009, R12). Só no banco, fora do XML (ADR 0021).
+async fn dps_receita_saude_exportada_em(pool: &SqlitePool) -> Resultado<()> {
+    acrescentar_coluna_dps(pool, "receita_saude_exportada_em").await
+}
+
+/// Acrescenta a coluna de texto `nome` à `dps`, se ainda não existe.
+async fn acrescentar_coluna_dps(pool: &SqlitePool, nome: &'static str) -> Resultado<()> {
+    let tem_coluna = sqlx::query("SELECT 1 FROM pragma_table_info('dps') WHERE name = ?")
+        .bind(nome)
+        .fetch_optional(pool)
+        .await?
+        .is_some();
+    if !tem_coluna {
+        sqlx::query(&format!("ALTER TABLE dps ADD COLUMN {nome} TEXT"))
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Coluna `dps.servico_id` (serviço do cadastro usado na emissão, para copiar e refazer a nota com o
@@ -180,6 +209,14 @@ mod testes {
             .map(|r| r.get(0))
             .collect();
         assert_eq!(ids, vec![7, 8]);
+        // Banco antigo também ganha as colunas do Receita Saúde, vazias.
+        let receita_saude: (Option<String>, Option<String>) =
+            sqlx::query("SELECT pago_em, receita_saude_exportada_em FROM dps WHERE id = 8")
+                .fetch_one(&pool)
+                .await
+                .map(|r| (r.get(0), r.get(1)))
+                .unwrap();
+        assert_eq!(receita_saude, (None, None));
         let dps_da_nota: i64 = sqlx::query("SELECT d.id FROM nfse n JOIN dps d ON d.id = n.dps_id")
             .fetch_one(&pool)
             .await
@@ -335,6 +372,8 @@ mod testes {
         assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'enviado_em'").await);
         assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'chave_recebida'").await);
         assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'servico_id'").await);
+        assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'pago_em'").await);
+        assert!(tem("SELECT 1 FROM pragma_table_info('dps') WHERE name = 'receita_saude_exportada_em'").await);
         assert!(tem("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'dps_empresa_id'").await);
     }
 }

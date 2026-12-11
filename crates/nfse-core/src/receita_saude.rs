@@ -157,6 +157,16 @@ impl ReceitaSaude {
     }
 }
 
+impl ReceitaSaude {
+    /// Confere a seção já montada (vinda de outro lugar que não o formulário, como a exportação de
+    /// empresas), com as mesmas regras de [`ReceitaSaude::de_campos`].
+    pub fn validar(&self) -> Vec<String> {
+        conferir_registro(self.registro.as_deref().unwrap_or(""))
+            .map(|motivo| vec![format!("receita_saude.registro: {motivo}")])
+            .unwrap_or_default()
+    }
+}
+
 fn conferir_registro(registro: &str) -> Option<String> {
     let n = registro.chars().count();
     if n > REGISTRO_MAXIMO {

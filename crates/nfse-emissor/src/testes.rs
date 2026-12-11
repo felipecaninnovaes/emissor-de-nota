@@ -198,6 +198,7 @@ async fn cenario_com(respostas: Vec<Resposta>, certificado_proprio: bool) -> Cen
             telefone: None,
             email: None,
             chave_pix: None,
+            receita_saude: None,
         })
         .await
         .unwrap();
@@ -1040,6 +1041,7 @@ async fn filial(c: &Cenario) -> i64 {
             telefone: None,
             email: None,
             chave_pix: None,
+            receita_saude: None,
         })
         .await
         .unwrap();
@@ -1674,6 +1676,7 @@ async fn cancela_nota_autorizada() {
                 telefone: e.telefone.clone(),
                 email: e.email.clone(),
                 chave_pix: e.chave_pix.clone(),
+                receita_saude: None,
             },
         )
         .await
@@ -1718,6 +1721,7 @@ async fn recorrencia_do_cenario(c: &Cenario) -> i64 {
             descricao: None,
             informacoes_complementares: None,
             obra: None,
+            beneficiario: None,
         })
         .await
         .unwrap()
@@ -1848,6 +1852,7 @@ async fn planilha_vincula_tomador_herdando_retencao_e_tipo() {
             telefone: None,
             email: None,
             chave_pix: None,
+            receita_saude: None,
         })
         .await
         .unwrap();
@@ -2787,6 +2792,7 @@ async fn recorrencia_de_obra_leva_a_obra_na_nota() {
                 inscricao_imobiliaria: None,
                 identificacao: nfse_core::modelo::IdentificacaoObra::Cno("123456789012".into()),
             }),
+            beneficiario: None,
         })
         .await
         .unwrap();
@@ -3133,6 +3139,7 @@ async fn pix_da_empresa_na_descricao_e_nas_complementares() {
                 telefone: e.telefone.clone(),
                 email: e.email.clone(),
                 chave_pix: Some(nfse_core::ChavePix::parse("+55 17 99999-8888").unwrap()),
+                receita_saude: None,
             },
         )
         .await
@@ -3267,6 +3274,7 @@ async fn email_descricao_do_bloco_e_padrao() {
                 telefone: e.telefone.clone(),
                 email: e.email.clone(),
                 chave_pix: Some(nfse_core::ChavePix::parse("+55 17 99999-8888").unwrap()),
+                receita_saude: None,
             },
         )
         .await
@@ -3691,6 +3699,7 @@ async fn previa_ignora_nota_do_outro_ambiente() {
                 telefone: e.telefone.clone(),
                 email: e.email.clone(),
                 chave_pix: e.chave_pix.clone(),
+                receita_saude: None,
             },
         )
         .await
@@ -4021,6 +4030,7 @@ async fn imovel_de_outra_empresa_recusado() {
             telefone: None,
             email: None,
             chave_pix: None,
+            receita_saude: None,
         })
         .await
         .unwrap();

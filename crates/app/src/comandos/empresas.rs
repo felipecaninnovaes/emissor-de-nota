@@ -122,6 +122,7 @@ impl NovaEmpresaDto {
                 .map(|c| ChavePix::parse(&c))
                 .transpose()
                 .map_err(|e| e.to_string())?,
+            receita_saude: None,
         })
     }
 }

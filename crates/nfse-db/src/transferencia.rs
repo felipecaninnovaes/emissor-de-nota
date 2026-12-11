@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
 use nfse_core::locacao::UnidadeImobiliaria;
-use nfse_core::modelo::{Ambiente, Obra, RegimeTributario, Tomador};
+use nfse_core::modelo::{Ambiente, Destinatario, Obra, RegimeTributario, Tomador};
+use nfse_core::receita_saude::ReceitaSaude;
 use nfse_core::{ChavePix, Cnpj, Percentual, Valor};
 
-use crate::empresas::{NovaEmpresa, ambiente_texto, validar};
+use crate::empresas::{NovaEmpresa, ambiente_texto, colunas_receita_saude, validar};
 use crate::imoveis::{Imovel, gravar_imovel};
 use crate::servicos::{Servico, Tributacao, chave_nome, gravar_servico};
 use crate::tomadores::{SELECT_TOMADOR, TipoTomador, gravar_tomador, tipo_e_numero, tomador_de};
@@ -58,6 +59,9 @@ pub struct EmpresaExportada {
     /// Ausente nos arquivos gerados antes do cadastro de imóveis (spec 0007).
     #[serde(default)]
     pub imoveis: Vec<ImovelExportado>,
+    /// Seção Receita Saúde (spec 0009, R16). Ausente nos arquivos anteriores a ela: a do destino fica.
+    #[serde(default)]
+    pub receita_saude: Option<ReceitaSaude>,
 }
 
 /// Imóvel do locador (spec 0007, R15), com as unidades e os ajustes padrão.
@@ -107,6 +111,9 @@ pub struct RecorrenciaExportada {
     pub descricao: Option<String>,
     pub informacoes_complementares: Option<String>,
     pub obra: Option<Obra>,
+    /// Ausente nos arquivos anteriores à spec 0009: sem beneficiário.
+    #[serde(default)]
+    pub beneficiario: Option<Destinatario>,
 }
 
 /// Como a empresa do arquivo entra nesta máquina.
@@ -218,6 +225,7 @@ impl Banco {
         let mut empresas = Vec::new();
         for &id in empresa_ids {
             let e = self.empresa(id).await?;
+            let receita_saude = e.receita_saude.clone();
             if !e.ativa {
                 return Err(ErroBanco::NaoEncontrado("empresa"));
             }
@@ -253,7 +261,8 @@ impl Banco {
                 .collect::<Resultado<Vec<_>>>()?;
             // Recorrência de serviço desativado não sai: o serviço não vai no pacote.
             let recorrencias = sqlx::query(
-                "SELECT p.documento, s.nome, r.valor, r.descricao, r.informacoes_complementares, r.obra_json
+                "SELECT p.documento, s.nome, r.valor, r.descricao, r.informacoes_complementares, r.obra_json,
+                     r.beneficiario_json
                  FROM recorrencia r JOIN servico s ON s.id = r.servico_id LEFT JOIN pessoa p ON p.id = r.pessoa_id
                  WHERE r.empresa_id = ? AND r.ativa = 1 AND s.ativo = 1 ORDER BY r.id",
             )
@@ -269,6 +278,10 @@ impl Banco {
                     descricao: r.get(3),
                     informacoes_complementares: r.get(4),
                     obra: r.get::<Option<String>, _>(5).map(|o| de_json(&o, "obra")).transpose()?,
+                    beneficiario: r
+                        .get::<Option<String>, _>(6)
+                        .map(|b| de_json(&b, "beneficiário"))
+                        .transpose()?,
                 })
             })
             .collect::<Resultado<Vec<_>>>()?;
@@ -311,6 +324,7 @@ impl Banco {
                 tomadores,
                 recorrencias,
                 imoveis,
+                receita_saude,
             });
         }
         Ok(PacoteEmpresas {
@@ -447,6 +461,12 @@ impl Banco {
                         ))
                     })?),
                 };
+                if r.beneficiario.is_some() && pessoa_id.is_none() {
+                    return Err(ErroBanco::Regra(format!(
+                        "{}: recorrência de \"{}\" com beneficiário e sem tomador",
+                        e.nome, r.servico
+                    )));
+                }
                 if r.valor.or(sugerido).is_none() {
                     return Err(ErroBanco::Regra(format!(
                         "{}: recorrência de \"{}\" sem valor (o serviço não tem valor sugerido)",
@@ -466,15 +486,18 @@ impl Banco {
                 .await?
                 .map(|l| l.get(0));
                 let obra = r.obra.as_ref().map(json);
+                let beneficiario = r.beneficiario.as_ref().map(json);
                 let complementares = vazio(&r.informacoes_complementares);
                 match existente {
                     Some(id) => {
                         sqlx::query(
-                            "UPDATE recorrencia SET valor = ?, informacoes_complementares = ?, obra_json = ? WHERE id = ?",
+                            "UPDATE recorrencia SET valor = ?, informacoes_complementares = ?, obra_json = ?,
+                                 beneficiario_json = ? WHERE id = ?",
                         )
                         .bind(r.valor)
                         .bind(&complementares)
                         .bind(&obra)
+                        .bind(&beneficiario)
                         .bind(id)
                         .execute(&mut *tx)
                         .await?;
@@ -483,7 +506,8 @@ impl Banco {
                     None => {
                         sqlx::query(
                             "INSERT INTO recorrencia (empresa_id, pessoa_id, servico_id, valor, descricao,
-                                 informacoes_complementares, obra_json, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                 informacoes_complementares, obra_json, beneficiario_json, criado_em)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         )
                         .bind(empresa_id)
                         .bind(pessoa_id)
@@ -492,6 +516,7 @@ impl Banco {
                         .bind(&descricao)
                         .bind(&complementares)
                         .bind(&obra)
+                        .bind(&beneficiario)
                         .bind(agora())
                         .execute(&mut *tx)
                         .await?;
@@ -522,6 +547,7 @@ fn nova_empresa(e: &EmpresaExportada) -> Resultado<NovaEmpresa> {
             .map(|c| ChavePix::parse(&c))
             .transpose()
             .map_err(|err| ErroBanco::Regra(format!("{}: {err}", e.nome)))?,
+        receita_saude: e.receita_saude.clone(),
     };
     validar(&nova).map_err(|err| ErroBanco::Regra(format!("{}: {err}", e.nome)))?;
     Ok(nova)
@@ -663,13 +689,25 @@ async fn gravar_empresa(
         .bind(id)
         .execute(&mut **tx)
         .await?;
+        if nova.receita_saude.is_some() {
+            let rs = colunas_receita_saude(nova.receita_saude.as_ref());
+            sqlx::query("UPDATE empresa SET rs_cpf_titular = ?, rs_ocupacao = ?, rs_registro = ? WHERE id = ?")
+                .bind(rs.0)
+                .bind(rs.1)
+                .bind(rs.2)
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
         auditar_em(tx, "empresa_importada", id, "dados cadastrais atualizados").await?;
         return Ok((id, false));
     }
+    let rs = colunas_receita_saude(nova.receita_saude.as_ref());
     let id: i64 = sqlx::query(
         "INSERT INTO empresa (pessoa_id, inscricao_municipal, im_na_dps_producao, im_na_dps_homologacao,
-             municipio_emissor, regime_json, ambiente, serie, chave_pix, conferir_numeracao, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id",
+             municipio_emissor, regime_json, ambiente, serie, chave_pix, rs_cpf_titular, rs_ocupacao, rs_registro,
+             conferir_numeracao, criado_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id",
     )
     .bind(pessoa_id)
     .bind(&nova.inscricao_municipal)
@@ -680,6 +718,9 @@ async fn gravar_empresa(
     .bind(ambiente_texto(nova.ambiente))
     .bind(&nova.serie)
     .bind(nova.chave_pix.as_ref().map(ChavePix::as_str))
+    .bind(rs.0)
+    .bind(rs.1)
+    .bind(rs.2)
     .bind(agora())
     .fetch_one(&mut **tx)
     .await?
@@ -741,6 +782,7 @@ mod testes {
                 descricao: Some("PLANO {mes_ref}".into()),
                 informacoes_complementares: None,
                 obra: None,
+                beneficiario: None,
             })
             .await
             .unwrap();
@@ -855,6 +897,73 @@ mod testes {
                 .await
                 .unwrap(),
             2
+        );
+    }
+
+    #[tokio::test]
+    async fn exporta_e_importa_a_secao_receita_saude_e_o_beneficiario() {
+        // CA18 (R16): CPF do titular, ocupação, registro e o beneficiário da recorrência voltam iguais.
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let mut dados = nova_empresa();
+        dados.receita_saude = Some(crate::empresas::testes::psicologo());
+        banco.atualizar_empresa(empresa.id, &dados).await.unwrap();
+        let servico_id = crate::recorrencias::testes::servico(&banco, empresa.id, Some("180")).await;
+        let pessoa = crate::recorrencias::testes::tomador_pf(&banco, empresa.id).await;
+        banco
+            .salvar_recorrencia(&Recorrencia {
+                id: None,
+                empresa_id: empresa.id,
+                tomador: Some(pessoa),
+                servico_id,
+                valor: None,
+                descricao: None,
+                informacoes_complementares: None,
+                obra: None,
+                beneficiario: Some(crate::recorrencias::testes::beneficiario()),
+            })
+            .await
+            .unwrap();
+        let pacote = banco.exportar_empresas(&[empresa.id]).await.unwrap();
+        let lido = decifrar_pacote(&cifrar_rapido(&pacote, "frase da exportacao"), "frase da exportacao").unwrap();
+        assert_eq!(lido, pacote);
+
+        let destino = Banco::em_memoria().await.unwrap();
+        destino
+            .importar_empresas(&lido, &[pacote.empresas[0].cnpj.clone()])
+            .await
+            .unwrap();
+        let importada = &destino.empresas().await.unwrap()[0];
+        assert_eq!(importada.receita_saude, dados.receita_saude);
+        let recorrencias = destino.recorrencias(Some(importada.id), "2027-10").await.unwrap();
+        assert_eq!(
+            recorrencias[0].recorrencia.beneficiario,
+            Some(crate::recorrencias::testes::beneficiario())
+        );
+
+        // Pacote de versão anterior, sem os campos: a seção do destino fica e a recorrência vem
+        // sem beneficiário.
+        let mut json = serde_json::to_value(&pacote).unwrap();
+        json["empresas"][0].as_object_mut().unwrap().remove("receita_saude");
+        json["empresas"][0]["recorrencias"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("beneficiario");
+        let antigo: PacoteEmpresas = serde_json::from_value(json).unwrap();
+        assert_eq!(antigo.empresas[0].receita_saude, None);
+        let outro = Banco::em_memoria().await.unwrap();
+        outro
+            .importar_empresas(&antigo, &[pacote.empresas[0].cnpj.clone()])
+            .await
+            .unwrap();
+        let sem_secao = &outro.empresas().await.unwrap()[0];
+        assert_eq!(sem_secao.receita_saude, None);
+        destino
+            .importar_empresas(&antigo, &[pacote.empresas[0].cnpj.clone()])
+            .await
+            .unwrap();
+        assert_eq!(
+            destino.empresa(importada.id).await.unwrap().receita_saude,
+            dados.receita_saude
         );
     }
 

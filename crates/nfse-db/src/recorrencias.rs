@@ -5,7 +5,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
 use nfse_core::Valor;
-use nfse_core::modelo::Obra;
+use nfse_core::modelo::{Destinatario, Obra};
 
 use crate::dps::SituacaoDps;
 use crate::{Banco, ErroBanco, Resultado, agora};
@@ -25,6 +25,8 @@ pub struct Recorrencia {
     pub informacoes_complementares: Option<String>,
     /// Dados da obra, para serviço de construção civil (regra E0370).
     pub obra: Option<Obra>,
+    /// Beneficiário das notas geradas, quando não é o tomador (spec 0009, R3).
+    pub beneficiario: Option<Destinatario>,
 }
 
 /// Linha das telas de recorrentes e do lote: o modelo com nomes e valores já resolvidos e a
@@ -77,7 +79,7 @@ fn mes_valido(mes: &str) -> Resultado<()> {
 
 const SELECT_ITEM: &str = "SELECT r.id, r.empresa_id, r.pessoa_id, r.servico_id, r.valor, r.descricao,
         r.informacoes_complementares, pe.nome, pt.nome, s.nome, s.ativo, s.valor_sugerido, s.descricao,
-        r.obra_json
+        r.obra_json, r.beneficiario_json
     FROM recorrencia r
     JOIN empresa e ON e.id = r.empresa_id
     JOIN pessoa pe ON pe.id = e.pessoa_id
@@ -102,6 +104,10 @@ fn item_de(r: &SqliteRow) -> ItemRecorrente {
             obra: r
                 .get::<Option<String>, _>(13)
                 .and_then(|j| serde_json::from_str(&j).ok()),
+            // Idem: ilegível vira "sem beneficiário", e a nota sai para o tomador.
+            beneficiario: r
+                .get::<Option<String>, _>(14)
+                .and_then(|j| serde_json::from_str(&j).ok()),
         },
         empresa: r.get(7),
         tomador: r.get(8),
@@ -121,6 +127,18 @@ impl Banco {
         if let Some(pessoa) = r.tomador {
             self.tomador(r.empresa_id, pessoa).await?;
         }
+        if let Some(b) = &r.beneficiario {
+            if r.tomador.is_none() {
+                return Err(ErroBanco::Regra(
+                    "beneficiario: recorrência sem tomador não tem beneficiário; escolha o tomador ou tire o beneficiário".into(),
+                ));
+            }
+            if b.nome.trim().is_empty() {
+                return Err(ErroBanco::Regra(
+                    "beneficiario.nome: informe o nome do beneficiário".into(),
+                ));
+            }
+        }
         if r.valor.or(servico.valor_sugerido).is_none() {
             return Err(ErroBanco::Regra(
                 "informe o valor (o serviço não tem valor sugerido)".into(),
@@ -130,12 +148,13 @@ impl Banco {
         let consulta = match r.id {
             None => sqlx::query(
                 "INSERT INTO recorrencia (empresa_id, pessoa_id, servico_id, valor, descricao, informacoes_complementares,
-                     obra_json, criado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
+                     obra_json, criado_em, beneficiario_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id",
             ),
             // Só atualiza a recorrência da própria empresa: o id que vem da tela não muda o dono.
             Some(_) => sqlx::query(
                 "UPDATE recorrencia SET pessoa_id = ?2, servico_id = ?3, valor = ?4, descricao = ?5,
-                     informacoes_complementares = ?6, obra_json = ?7 WHERE id = ?8 AND empresa_id = ?1 AND ativa = 1
+                     informacoes_complementares = ?6, obra_json = ?7, beneficiario_json = ?9
+                 WHERE id = ?8 AND empresa_id = ?1 AND ativa = 1
                  RETURNING id",
             ),
         };
@@ -151,6 +170,7 @@ impl Banco {
             None => consulta.bind(agora()),
             Some(id) => consulta.bind(id),
         };
+        let consulta = consulta.bind(r.beneficiario.as_ref().map(crate::json));
         Ok(consulta
             .fetch_optional(self.pool())
             .await?
@@ -287,6 +307,7 @@ pub(crate) mod testes {
             descricao: Some("   ".into()),
             informacoes_complementares: None,
             obra: None,
+            beneficiario: None,
         };
         let id = banco.salvar_recorrencia(&r).await.unwrap();
         let item = banco.recorrencia(id).await.unwrap();
@@ -316,6 +337,81 @@ pub(crate) mod testes {
         assert!(banco.recorrencias(None, "2026-13").await.is_err());
     }
 
+    /// Tomador pessoa física vinculado à empresa; devolve o `pessoa_id`.
+    pub async fn tomador_pf(banco: &Banco, empresa_id: i64) -> i64 {
+        let tomador = nfse_core::modelo::Tomador {
+            documento: nfse_core::modelo::Documento::Cpf(nfse_core::Cpf::parse("52998224725").unwrap()),
+            inscricao_municipal: None,
+            nome: "MARIA EXEMPLO".into(),
+            endereco: None,
+            telefone: None,
+            email: None,
+        };
+        banco
+            .salvar_tomador_vinculado(empresa_id, &tomador, "manual", None, Default::default())
+            .await
+            .unwrap()
+    }
+
+    pub fn beneficiario() -> Destinatario {
+        Destinatario {
+            cpf: nfse_core::Cpf::parse("11144477735").unwrap(),
+            nome: "JOAO EXEMPLO".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn guarda_o_beneficiario() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        let servico_id = servico(&banco, empresa.id, Some("180")).await;
+        let pessoa = tomador_pf(&banco, empresa.id).await;
+        let mut r = Recorrencia {
+            id: None,
+            empresa_id: empresa.id,
+            tomador: Some(pessoa),
+            servico_id,
+            valor: None,
+            descricao: None,
+            informacoes_complementares: None,
+            obra: None,
+            beneficiario: Some(beneficiario()),
+        };
+        let id = banco.salvar_recorrencia(&r).await.unwrap();
+        assert_eq!(
+            banco.recorrencia(id).await.unwrap().recorrencia.beneficiario,
+            Some(beneficiario())
+        );
+
+        r.id = Some(id);
+        r.beneficiario = None;
+        banco.salvar_recorrencia(&r).await.unwrap();
+        assert_eq!(banco.recorrencia(id).await.unwrap().recorrencia.beneficiario, None);
+
+        // Sem tomador não há beneficiário; nome em branco também é recusado.
+        let sem_tomador = Recorrencia {
+            id: None,
+            tomador: None,
+            beneficiario: Some(beneficiario()),
+            ..r.clone()
+        };
+        assert!(matches!(
+            banco.salvar_recorrencia(&sem_tomador).await,
+            Err(ErroBanco::Regra(m)) if m.starts_with("beneficiario: ")
+        ));
+        let sem_nome = Recorrencia {
+            id: None,
+            beneficiario: Some(Destinatario {
+                nome: "  ".into(),
+                ..beneficiario()
+            }),
+            ..r
+        };
+        assert!(matches!(
+            banco.salvar_recorrencia(&sem_nome).await,
+            Err(ErroBanco::Regra(m)) if m.starts_with("beneficiario.nome: ")
+        ));
+    }
+
     #[tokio::test]
     async fn exige_valor_e_servico_da_empresa() {
         let (banco, _, empresa) = banco_com_empresa().await;
@@ -329,6 +425,7 @@ pub(crate) mod testes {
             descricao: None,
             informacoes_complementares: None,
             obra: None,
+            beneficiario: None,
         };
         assert!(matches!(banco.salvar_recorrencia(&r).await, Err(ErroBanco::Regra(_))));
         assert!(matches!(

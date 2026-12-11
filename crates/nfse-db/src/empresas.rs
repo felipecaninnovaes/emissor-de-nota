@@ -6,7 +6,8 @@ use sqlx::sqlite::SqliteRow;
 
 use nfse_cert::{CertificadoA1, InfoCertificado};
 use nfse_core::modelo::{Ambiente, RegimeTributario};
-use nfse_core::{ChavePix, Cnpj, Inscricao};
+use nfse_core::receita_saude::{Ocupacao, ReceitaSaude};
+use nfse_core::{ChavePix, Cnpj, Cpf, Inscricao};
 
 use crate::{Banco, Cofre, ErroBanco, Resultado, agora, auditar_em, de_json, json};
 
@@ -25,6 +26,8 @@ pub struct NovaEmpresa {
     pub email: Option<String>,
     /// Chave PIX padrão, usada nas descrições pela variável `{pix}`.
     pub chave_pix: Option<ChavePix>,
+    /// Seção Receita Saúde: preenchida, a empresa é `de saúde` (spec 0009, R1 e R2).
+    pub receita_saude: Option<ReceitaSaude>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +50,7 @@ pub struct Empresa {
     pub chave_pix: Option<ChavePix>,
     /// Certificado usado no mTLS e na assinatura (spec 0005, ADR 0021).
     pub certificado_usado: CertificadoUsado,
+    pub receita_saude: Option<ReceitaSaude>,
 }
 
 /// Qual certificado a empresa usa na Sefin: o próprio (e-CNPJ da empresa ou e-CPF do responsável) ou o
@@ -111,7 +115,8 @@ pub(crate) fn ambiente_de(s: &str) -> Resultado<Ambiente> {
 
 const SELECT_EMPRESA: &str = "SELECT e.id, p.documento, p.nome, e.inscricao_municipal, e.im_na_dps_producao,
     e.im_na_dps_homologacao, e.municipio_emissor, e.regime_json, e.ambiente, e.serie, p.telefone, p.email, e.ativa,
-    e.conferir_numeracao, e.chave_pix, e.certificado_usado FROM empresa e JOIN pessoa p ON p.id = e.pessoa_id";
+    e.conferir_numeracao, e.chave_pix, e.certificado_usado, e.rs_cpf_titular, e.rs_ocupacao,
+    e.rs_registro FROM empresa e JOIN pessoa p ON p.id = e.pessoa_id";
 
 fn empresa_de(r: &SqliteRow) -> Resultado<Empresa> {
     let documento: String = r.get(1);
@@ -135,7 +140,38 @@ fn empresa_de(r: &SqliteRow) -> Resultado<Empresa> {
             .map(|c| ChavePix::parse(c).map_err(|e| ErroBanco::DadoInvalido(e.to_string())))
             .transpose()?,
         certificado_usado: r.get::<&str, _>(15).parse()?,
+        receita_saude: receita_saude_de(r.get(16), r.get(17), r.get(18))?,
     })
+}
+
+/// A seção Receita Saúde gravada: CPF e ocupação juntos, ou nenhum dos dois.
+fn receita_saude_de(
+    cpf: Option<String>,
+    ocupacao: Option<String>,
+    registro: Option<String>,
+) -> Resultado<Option<ReceitaSaude>> {
+    let (Some(cpf), Some(ocupacao)) = (cpf, ocupacao) else {
+        return Ok(None);
+    };
+    Ok(Some(ReceitaSaude {
+        cpf_titular: Cpf::parse(&cpf).map_err(|e| ErroBanco::DadoInvalido(format!("CPF do titular: {e}")))?,
+        ocupacao: ocupacao
+            .parse::<Ocupacao>()
+            .map_err(|e| ErroBanco::DadoInvalido(e.to_string()))?,
+        registro,
+    }))
+}
+
+/// Colunas `rs_cpf_titular`, `rs_ocupacao` e `rs_registro` da seção (todas `NULL` sem ela).
+pub(crate) fn colunas_receita_saude(rs: Option<&ReceitaSaude>) -> (Option<&str>, Option<&str>, Option<&str>) {
+    match rs {
+        None => (None, None, None),
+        Some(rs) => (
+            Some(rs.cpf_titular.as_str()),
+            Some(rs.ocupacao.como_texto()),
+            rs.registro.as_deref(),
+        ),
+    }
 }
 
 /// Contexto (AAD) do cofre para o certificado: amarra o dado cifrado à empresa e ao certificado.
@@ -164,6 +200,7 @@ pub(crate) fn validar(nova: &NovaEmpresa) -> Resultado<()> {
     .into_iter()
     .filter(|(erro, _)| *erro)
     .map(|(_, msg)| msg.to_owned())
+    .chain(nova.receita_saude.iter().flat_map(ReceitaSaude::validar))
     .collect();
     if !erros.is_empty() {
         return Err(ErroBanco::Regra(erros.join("; ")));
@@ -245,6 +282,7 @@ pub(crate) async fn empresa_em(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>, id:
 impl Banco {
     pub async fn cadastrar_empresa(&self, nova: &NovaEmpresa) -> Resultado<Empresa> {
         validar(nova)?;
+        let rs = colunas_receita_saude(nova.receita_saude.as_ref());
 
         let mut tx = self.transacao().await?;
         let agora = agora();
@@ -275,7 +313,8 @@ impl Banco {
         if let Some((id, usado)) = arquivada {
             sqlx::query(
                 "UPDATE empresa SET inscricao_municipal = ?, municipio_emissor = ?, regime_json = ?, ambiente = ?,
-                     serie = ?, chave_pix = ?, certificado_usado = 'proprio', ativa = 1 WHERE id = ?",
+                     serie = ?, chave_pix = ?, certificado_usado = 'proprio', rs_cpf_titular = ?,
+                     rs_ocupacao = ?, rs_registro = ?, ativa = 1 WHERE id = ?",
             )
             .bind(&nova.inscricao_municipal)
             .bind(&nova.municipio_emissor)
@@ -283,6 +322,9 @@ impl Banco {
             .bind(ambiente_texto(nova.ambiente))
             .bind(&nova.serie)
             .bind(nova.chave_pix.as_ref().map(ChavePix::as_str))
+            .bind(rs.0)
+            .bind(rs.1)
+            .bind(rs.2)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -297,8 +339,8 @@ impl Banco {
 
         let id: i64 = sqlx::query(
             "INSERT INTO empresa (pessoa_id, inscricao_municipal, municipio_emissor, regime_json, ambiente, serie,
-                 chave_pix, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                 chave_pix, rs_cpf_titular, rs_ocupacao, rs_registro, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(pessoa_id)
         .bind(&nova.inscricao_municipal)
@@ -307,6 +349,9 @@ impl Banco {
         .bind(ambiente_texto(nova.ambiente))
         .bind(&nova.serie)
         .bind(nova.chave_pix.as_ref().map(ChavePix::as_str))
+        .bind(rs.0)
+        .bind(rs.1)
+        .bind(rs.2)
         .bind(&agora)
         .fetch_one(&mut *tx)
         .await
@@ -344,6 +389,7 @@ impl Banco {
     /// série só com todos os envios resolvidos; a numeração de cada ambiente/série é separada.
     pub async fn atualizar_empresa(&self, id: i64, dados: &NovaEmpresa) -> Resultado<Empresa> {
         validar(dados)?;
+        let rs = colunas_receita_saude(dados.receita_saude.as_ref());
         let atual = self.empresa(id).await?;
         if atual.cnpj != dados.cnpj {
             return Err(ErroBanco::Regra(
@@ -371,7 +417,7 @@ impl Banco {
         .await?;
         sqlx::query(
             "UPDATE empresa SET inscricao_municipal = ?, municipio_emissor = ?, regime_json = ?, ambiente = ?,
-                 serie = ?, chave_pix = ? WHERE id = ?",
+                 serie = ?, chave_pix = ?, rs_cpf_titular = ?, rs_ocupacao = ?, rs_registro = ? WHERE id = ?",
         )
         .bind(&dados.inscricao_municipal)
         .bind(&dados.municipio_emissor)
@@ -379,6 +425,9 @@ impl Banco {
         .bind(ambiente_texto(dados.ambiente))
         .bind(&dados.serie)
         .bind(dados.chave_pix.as_ref().map(ChavePix::as_str))
+        .bind(rs.0)
+        .bind(rs.1)
+        .bind(rs.2)
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -644,6 +693,7 @@ pub(crate) mod testes {
             telefone: Some("1733334444".into()),
             email: None,
             chave_pix: None,
+            receita_saude: None,
         }
     }
 
@@ -782,6 +832,53 @@ pub(crate) mod testes {
         let mut serie_web = nova_empresa();
         serie_web.serie = "70000".into();
         assert!(banco.atualizar_empresa(empresa.id, &serie_web).await.is_err());
+    }
+
+    pub fn psicologo() -> ReceitaSaude {
+        ReceitaSaude {
+            cpf_titular: Cpf::parse("39053344705").unwrap(),
+            ocupacao: Ocupacao::Psicologo,
+            registro: Some("CRP 06/12345".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn secao_receita_saude_e_gravada_lida_e_retirada() {
+        let (banco, _, empresa) = banco_com_empresa().await;
+        assert_eq!(empresa.receita_saude, None);
+
+        let mut dados = nova_empresa();
+        dados.receita_saude = Some(psicologo());
+        let saude = banco.atualizar_empresa(empresa.id, &dados).await.unwrap();
+        assert_eq!(saude.receita_saude, Some(psicologo()));
+        assert_eq!(banco.empresas().await.unwrap()[0].receita_saude, Some(psicologo()));
+
+        let mut sem_registro = psicologo();
+        sem_registro.registro = None;
+        dados.receita_saude = Some(sem_registro.clone());
+        let lida = banco.atualizar_empresa(empresa.id, &dados).await.unwrap();
+        assert_eq!(lida.receita_saude, Some(sem_registro));
+
+        // Registro com mais de 15 caracteres não é gravado (CA17).
+        let mut longo = psicologo();
+        longo.registro = Some("1234567890123456".into());
+        dados.receita_saude = Some(longo);
+        assert!(matches!(
+            banco.atualizar_empresa(empresa.id, &dados).await,
+            Err(ErroBanco::Regra(m)) if m.starts_with("receita_saude.registro: ")
+        ));
+        assert!(banco.empresa(empresa.id).await.unwrap().receita_saude.is_some());
+
+        dados.receita_saude = None;
+        let sem = banco.atualizar_empresa(empresa.id, &dados).await.unwrap();
+        assert_eq!(sem.receita_saude, None);
+
+        // Cadastro novo já com a seção.
+        let mut nova = nova_empresa();
+        nova.cnpj = Cnpj::parse("12ABC34501DE35").unwrap();
+        nova.receita_saude = Some(psicologo());
+        let cadastrada = banco.cadastrar_empresa(&nova).await.unwrap();
+        assert_eq!(cadastrada.receita_saude, Some(psicologo()));
     }
 
     #[tokio::test]
