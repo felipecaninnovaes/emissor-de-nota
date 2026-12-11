@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use nfse_core::Cpf;
 use nfse_core::Valor;
-use nfse_core::modelo::Obra;
+use nfse_core::modelo::{Destinatario, Obra};
 use nfse_emissor::{Origem, PedidoEmissao};
 
 use super::comum::{R, emissor, exigir_cofre, mes_de, texto, vazio_para_none};
@@ -50,6 +51,8 @@ pub struct RecorrenciaDto {
     descricao_no_mes: String,
     informacoes_complementares: Option<String>,
     obra: Option<Obra>,
+    /// Beneficiário que vai em cada nota (spec 0009).
+    beneficiario: Option<Destinatario>,
     no_mes: Option<TentativaDto>,
     /// O que impede a emissão no mês (vazio = pode emitir).
     erros: Vec<String>,
@@ -93,7 +96,7 @@ pub async fn listar_recorrencias(
                     substituir: None,
                     imovel: None,
                     bens_moveis: Vec::new(),
-                    beneficiario: None,
+                    beneficiario: r.beneficiario.clone().map(Into::into),
                     data_pagamento: None,
                 };
                 match validar_pedido(emissor, &pedido).await {
@@ -118,6 +121,7 @@ pub async fn listar_recorrencias(
             descricao_no_mes: nfse_emissor::aplicar_mes_ref(&item.descricao_efetiva, data),
             informacoes_complementares: r.informacoes_complementares.clone(),
             obra: r.obra.clone(),
+            beneficiario: r.beneficiario.clone(),
             no_mes: item.no_mes.map(|t| TentativaDto {
                 libera: t.libera_o_mes(),
                 dps_id: t.dps_id,
@@ -143,11 +147,32 @@ pub struct RecorrenciaEntrada {
     informacoes_complementares: Option<String>,
     #[serde(default)]
     obra: Option<Obra>,
+    /// Os dois vazios = sem beneficiário.
+    #[serde(default)]
+    beneficiario_cpf: Option<String>,
+    #[serde(default)]
+    beneficiario_nome: Option<String>,
+}
+
+/// O beneficiário digitado; CPF inválido volta com o campo, como os erros do banco.
+fn beneficiario_de(cpf: Option<String>, nome: Option<String>) -> R<Option<Destinatario>> {
+    match (vazio_para_none(cpf), vazio_para_none(nome)) {
+        (None, None) => Ok(None),
+        (cpf, nome) => {
+            let cpf = cpf.unwrap_or_default();
+            let cpf = Cpf::parse(&cpf).map_err(|e| format!("beneficiario.cpf: CPF do beneficiário inválido ({e})"))?;
+            Ok(Some(Destinatario {
+                cpf,
+                nome: nome.unwrap_or_default().trim().to_owned(),
+            }))
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn salvar_recorrencia(estado: State<'_, Estado>, recorrencia: RecorrenciaEntrada) -> R<i64> {
     exigir_cofre(&estado).await?;
+    let beneficiario = beneficiario_de(recorrencia.beneficiario_cpf, recorrencia.beneficiario_nome)?;
     estado
         .banco()?
         .salvar_recorrencia(&nfse_db::recorrencias::Recorrencia {
@@ -159,7 +184,7 @@ pub async fn salvar_recorrencia(estado: State<'_, Estado>, recorrencia: Recorren
             descricao: vazio_para_none(recorrencia.descricao),
             informacoes_complementares: vazio_para_none(recorrencia.informacoes_complementares),
             obra: recorrencia.obra,
-            beneficiario: None,
+            beneficiario,
         })
         .await
         .map_err(texto)
@@ -179,4 +204,21 @@ pub async fn emitir_recorrencia(estado: State<'_, Estado>, recorrencia_id: i64, 
     let emissor = guarda.as_ref().expect("verificado");
     let resultado = emissor.emitir_recorrencia(recorrencia_id, data).await.map_err(texto)?;
     Ok(concluir(emissor, resultado).await)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn beneficiario_digitado() {
+        let s = |v: &str| Some(v.to_owned());
+        assert_eq!(beneficiario_de(s(" "), None).unwrap(), None);
+        let b = beneficiario_de(s("111.444.777-35"), s(" JOAO ")).unwrap().unwrap();
+        assert_eq!((b.cpf.as_str(), b.nome.as_str()), ("11144477735", "JOAO"));
+        let erro = beneficiario_de(None, s("JOAO")).unwrap_err();
+        assert!(erro.starts_with("beneficiario.cpf: "), "{erro}");
+        // Sem nome: o banco recusa com `beneficiario.nome`.
+        assert_eq!(beneficiario_de(s("11144477735"), None).unwrap().unwrap().nome, "");
+    }
 }

@@ -202,6 +202,21 @@
               <textarea id="info-compl" rows="2"></textarea>
               <div class="variaveis" data-alvo="info-compl"></div>
             </div>
+            <fieldset class="c12 bloco" id="bloco-saude" hidden>
+              <legend>Receita Saúde</legend>
+              <div class="grade">
+                <div class="c4"><label for="beneficiario-cpf">CPF do beneficiário</label>
+                  <input id="beneficiario-cpf" data-formato="cpf" inputmode="numeric" autocomplete="off" list="beneficiarios-cpf">
+                  <datalist id="beneficiarios-cpf"></datalist></div>
+                <div class="c5"><label for="beneficiario-nome">Nome do beneficiário</label>
+                  <input id="beneficiario-nome" maxlength="150" autocomplete="off" list="beneficiarios-nome">
+                  <datalist id="beneficiarios-nome"></datalist></div>
+                <div class="c3"><label for="data-pagamento">Data do pagamento</label><input id="data-pagamento" type="date"></div>
+              </div>
+              <p class="ajuda">Beneficiário só quando o paciente não é o tomador (o filho de quem paga, por exemplo); em branco,
+                o beneficiário é o próprio tomador. A data do pagamento vai para o arquivo do Carnê-Leão; em branco, vale a data
+                da emissão.</p>
+            </fieldset>
           </div>
           <div class="acoes"><button class="botao primario" id="revisar">Revisar</button></div>
         </div>
@@ -322,6 +337,7 @@
           </div>
           <p class="ajuda">Uma nota por linha. Colunas: <b>CNPJ/CPF tomador</b> e <b>Valor</b> (obrigatórias); CNPJ empresa,
             Servico (nome ou código), Descricao (aceita variáveis como <code>{mes_ref}</code> e <code>{tomador}</code>), Mes referencia e Informacoes complementares.
+            Para empresa com a seção Receita Saúde: CPF beneficiario, Nome beneficiario (paciente que não é o tomador) e Data pagamento.
             Sem a coluna da empresa, vale a empresa selecionada no topo; sem mês, o mês padrão.
             Reimportar a mesma planilha não emite de novo as linhas já autorizadas.</p>
           <p class="ajuda">No e-mail, cada pedido com <b>PACIENTE</b> (com CPF, CEP, endereço, valor e "colocar no corpo da nota") vira uma linha;
@@ -842,6 +858,14 @@
           <p class="ajuda">Em branco: a descrição do serviço. As variáveis são trocadas a cada nota (o mês é o do lote).</p></div>
         <div class="c12"><label for="recorrencia-info">Informações complementares</label><textarea id="recorrencia-info" name="info" rows="2"></textarea>
           <div class="variaveis" data-alvo="recorrencia-info"></div></div>
+        <fieldset class="c12 bloco" id="bloco-rec-saude" hidden>
+          <legend>Beneficiário (Receita Saúde)</legend>
+          <div class="grade">
+            <div class="c4"><label for="recorrencia-beneficiario-cpf">CPF</label><input id="recorrencia-beneficiario-cpf" name="beneficiario_cpf" data-formato="cpf" inputmode="numeric" autocomplete="off"></div>
+            <div class="c8"><label for="recorrencia-beneficiario-nome">Nome</label><input id="recorrencia-beneficiario-nome" name="beneficiario_nome" maxlength="150" autocomplete="off"></div>
+          </div>
+          <p class="ajuda">Só quando o paciente não é o tomador; vai em todas as notas desta recorrência.</p>
+        </fieldset>
         <fieldset class="c12 bloco" id="bloco-rec-obra" hidden>
           <legend>Dados da obra</legend>
           <div class="grade">
@@ -1146,6 +1170,18 @@
           <div class="c8"><label for="empresa-email">E-mail</label><input id="empresa-email" name="email" type="email" data-formato="email"></div>
           <div class="c12"><label for="empresa-chave-pix">Chave PIX</label><input id="empresa-chave-pix" name="chave_pix" autocomplete="off">
             <p class="ajuda">Vai na nota pela variável <code>{pix}</code>, na descrição ou nas informações complementares. CPF, CNPJ, e-mail, telefone com +55 ou chave aleatória.</p></div>
+        </div>
+      </fieldset>
+      <fieldset class="bloco">
+        <legend>Receita Saúde (Carnê-Leão)</legend>
+        <p class="ajuda">Só para profissional de saúde pessoa física que declara os recibos no Carnê-Leão. Preenchida, a tela
+          Emitir mostra o beneficiário e a data do pagamento, e a tela Notas exporta o arquivo do Receita Saúde.
+          Deixe em branco nas outras empresas.</p>
+        <div class="grade">
+          <div class="c4"><label for="empresa-rs-cpf">CPF do titular</label><input id="empresa-rs-cpf" name="rs_cpf" data-formato="cpf" inputmode="numeric" autocomplete="off"></div>
+          <div class="c4"><label for="empresa-rs-ocupacao">Ocupação</label><select id="empresa-rs-ocupacao" name="rs_ocupacao"><option value="">—</option></select></div>
+          <div class="c4"><label for="empresa-rs-registro">Registro profissional</label><input id="empresa-rs-registro" name="rs_registro" maxlength="15" autocomplete="off" placeholder="CRP 06/12345">
+            <p class="ajuda">Opcional.</p></div>
         </div>
       </fieldset>
       <div class="aviso atencao" data-aviso-cnpj hidden></div>

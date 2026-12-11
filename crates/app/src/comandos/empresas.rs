@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use nfse_core::modelo::{Ambiente, RegimeTributario};
+use nfse_core::receita_saude::ReceitaSaude;
 use nfse_core::{ChavePix, Cnpj};
 use nfse_db::empresas::{CertificadoUsado, Exclusao, NovaEmpresa};
 use nfse_db::transferencia;
@@ -35,6 +36,36 @@ pub struct EmpresaDto {
     certificado_usado: &'static str,
     /// O certificado em uso: o próprio ou o do escritório, conforme `certificado_usado`.
     certificado: Option<CertificadoDto>,
+    /// Seção Receita Saúde (spec 0009); `None` = a empresa não é `de saúde`.
+    receita_saude: Option<ReceitaSaudeDto>,
+}
+
+/// A seção Receita Saúde como o formulário mostra e devolve (CPF só em dígitos, ocupação pelo código).
+#[derive(Serialize, Deserialize, Default)]
+pub struct ReceitaSaudeDto {
+    #[serde(default)]
+    cpf_titular: String,
+    #[serde(default)]
+    ocupacao: String,
+    #[serde(default)]
+    registro: String,
+}
+
+impl From<ReceitaSaude> for ReceitaSaudeDto {
+    fn from(r: ReceitaSaude) -> Self {
+        Self {
+            cpf_titular: r.cpf_titular.as_str().to_owned(),
+            ocupacao: r.ocupacao.como_texto().to_owned(),
+            registro: r.registro.unwrap_or_default(),
+        }
+    }
+}
+
+impl ReceitaSaudeDto {
+    /// A seção conferida por `ReceitaSaude::de_campos`; os erros vêm como `receita_saude.campo: motivo`.
+    fn secao(&self) -> R<Option<ReceitaSaude>> {
+        ReceitaSaude::de_campos(&self.cpf_titular, &self.ocupacao, &self.registro).map_err(|erros| erros.join("; "))
+    }
 }
 
 #[derive(Serialize)]
@@ -86,6 +117,7 @@ pub async fn listar_empresas(estado: State<'_, Estado>) -> R<Vec<EmpresaDto>> {
             conferir_numeracao: e.conferir_numeracao,
             certificado_usado: e.certificado_usado.como_texto(),
             certificado,
+            receita_saude: e.receita_saude.map(Into::into),
         });
     }
     Ok(lista)
@@ -104,6 +136,8 @@ pub struct NovaEmpresaDto {
     email: Option<String>,
     #[serde(default)]
     chave_pix: Option<String>,
+    #[serde(default)]
+    receita_saude: ReceitaSaudeDto,
 }
 
 impl NovaEmpresaDto {
@@ -122,7 +156,7 @@ impl NovaEmpresaDto {
                 .map(|c| ChavePix::parse(&c))
                 .transpose()
                 .map_err(|e| e.to_string())?,
-            receita_saude: None,
+            receita_saude: self.receita_saude.secao()?,
         })
     }
 }
@@ -368,4 +402,34 @@ pub async fn importar_empresas(
     exigir_cofre(&estado).await?;
     let pacote = ler_exportacao(&arquivo, senha).await?;
     estado.banco()?.importar_empresas(&pacote, &cnpjs).await.map_err(texto)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn secao_receita_saude_do_formulario() {
+        // CA17: os erros vêm com o campo; tudo vazio é empresa sem a seção.
+        let dto = |cpf: &str, ocupacao: &str, registro: &str| ReceitaSaudeDto {
+            cpf_titular: cpf.into(),
+            ocupacao: ocupacao.into(),
+            registro: registro.into(),
+        };
+        assert_eq!(dto("", "", "").secao().unwrap(), None);
+        let secao = dto("390.533.447-05", "255", "CRP 06/1").secao().unwrap().unwrap();
+        let volta = ReceitaSaudeDto::from(secao);
+        assert_eq!(
+            (
+                volta.cpf_titular.as_str(),
+                volta.ocupacao.as_str(),
+                volta.registro.as_str()
+            ),
+            ("39053344705", "255", "CRP 06/1")
+        );
+        let erro = dto("390.533.447-05", "", "").secao().unwrap_err();
+        assert!(erro.starts_with("receita_saude.ocupacao: "), "{erro}");
+        let erro = dto("111.111.111-12", "255", "").secao().unwrap_err();
+        assert!(erro.starts_with("receita_saude.cpf_titular: "), "{erro}");
+    }
 }

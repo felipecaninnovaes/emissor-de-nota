@@ -245,6 +245,10 @@ export function desenharPlanilha() {
           ["Empresa", esc(it.empresa ?? "—")],
           ["Tomador", esc(tomador)],
           ["Descrição", esc(it.descricao)],
+          ...(it.cpf_beneficiario || it.nome_beneficiario
+            ? [["Beneficiário", esc(`${it.nome_beneficiario ?? ""} (${it.cpf_beneficiario ?? ""})`)]]
+            : []),
+          ...(it.data_pagamento ? [["Data do pagamento", esc(it.data_pagamento.split("-").reverse().join("/"))]] : []),
         ],
         motivo: s.motivo ?? "",
         erro: !!s.erro,

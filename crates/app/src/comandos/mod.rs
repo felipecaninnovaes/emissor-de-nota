@@ -19,6 +19,7 @@ pub(crate) mod municipios;
 pub(crate) mod notas;
 pub(crate) mod nuvem;
 pub(crate) mod planilha;
+pub(crate) mod receita_saude;
 pub(crate) mod recorrencias;
 pub(crate) mod servicos;
 pub(crate) mod tomadores;

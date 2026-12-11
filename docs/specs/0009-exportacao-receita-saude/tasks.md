@@ -99,7 +99,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - período sem notas dá prévia vazia.
   - Verificar: `just test -p nfse-emissor receita_saude`
 
-- [ ] **T9** — App: comandos, DTOs e telas de empresa, Emitir, recorrentes e planilha
+- [x] **T9** — App: comandos, DTOs e telas de empresa, Emitir, recorrentes e planilha
   - Requisitos: R1, R2, R3, R6, R7
   - Arquivos:
     - `crates/app/src/comandos/receita_saude.rs` (novo: `ocupacoes_receita_saude`, `beneficiarios_anteriores`);

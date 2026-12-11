@@ -129,8 +129,27 @@ function semInscricao(im) {
 
 ligarCampoMunicipio($("#empresa-municipio"), $("#empresa-municipio-nome"));
 
+/** Ocupações do Receita Saúde, vindas do backend uma vez (a lista é dele). */
+async function carregarOcupacoes() {
+  const sel = $("#empresa-rs-ocupacao");
+  if (sel.options.length > 1) return;
+  for (const o of await chamar("ocupacoes_receita_saude")) sel.add(new Option(o.rotulo, o.codigo));
+}
+
+/** Erro `receita_saude.campo: motivo` (ou da chave PIX) do backend → junto do campo. */
+const CAMPOS_RS = { cpf_titular: "rs_cpf", ocupacao: "rs_ocupacao", registro: "rs_registro" };
+function erroDaEmpresa(e) {
+  const msg = String(e).split("; ")[0];
+  const rs = /^receita_saude\.(\w+):\s*(.+)$/s.exec(msg);
+  if (rs && CAMPOS_RS[rs[1]]) throw new ErroCampo(CAMPOS_RS[rs[1]], rs[2].charAt(0).toUpperCase() + rs[2].slice(1));
+  if (!/^chave PIX/i.test(msg)) throw e;
+  const motivo = msg.replace(/^chave PIX:\s*/i, "");
+  throw new ErroCampo("chave_pix", motivo.charAt(0).toUpperCase() + motivo.slice(1));
+}
+
 /** Cadastro (`empresa` nulo) ou edição de empresa no mesmo diálogo. */
-export function editarEmpresa(empresa) {
+export async function editarEmpresa(empresa) {
+  await carregarOcupacoes();
   const dlg = $("#dlg-empresa");
   const form = $("form", dlg);
   form.reset();
@@ -162,6 +181,9 @@ export function editarEmpresa(empresa) {
       email: empresa.email,
       chave_pix: empresa.chave_pix,
       certificado_usado: empresa.certificado_usado,
+      rs_cpf: empresa.receita_saude ? formatarDocumento({ cpf: empresa.receita_saude.cpf_titular }) : "",
+      rs_ocupacao: empresa.receita_saude?.ocupacao ?? "",
+      rs_registro: empresa.receita_saude?.registro ?? "",
     });
   }
   sincronizarIm();
@@ -181,19 +203,15 @@ export function editarEmpresa(empresa) {
       telefone: vazio(soDigitos(d.telefone)),
       email: vazio(d.email),
       chave_pix: vazio(d.chave_pix),
+      receita_saude: { cpf_titular: soDigitos(d.rs_cpf), ocupacao: d.rs_ocupacao, registro: d.rs_registro.trim() },
     };
     const vaiParaProducao = d.ambiente === "producao" && empresa?.ambiente !== "producao";
     const mudaEmissao = empresa && (d.ambiente !== empresa.ambiente || d.serie.trim() !== empresa.serie);
     if (vaiParaProducao && !(await confirmar(`${empresa ? "Passar" : "Cadastrar"} ${d.nome.trim()} em PRODUÇÃO? As notas emitidas terão valor fiscal.`))) {
       throw "Não confirmado.";
     }
-    // A chave é conferida no backend; o erro dela volta para junto do campo.
-    const naChave = (e) => {
-      const msg = String(e);
-      if (!/^chave PIX/i.test(msg)) throw e;
-      const motivo = msg.replace(/^chave PIX:\s*/i, "");
-      throw new ErroCampo("chave_pix", motivo.charAt(0).toUpperCase() + motivo.slice(1));
-    };
+    // A chave PIX e a seção Receita Saúde são conferidas no backend; o erro volta para junto do campo.
+    const naChave = erroDaEmpresa;
     // A escolha do certificado é conferida no backend (exige o do escritório cadastrado); o erro vai para o campo.
     const usado = d.certificado_usado;
     const definirCertificado = (id) =>

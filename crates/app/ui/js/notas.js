@@ -5,7 +5,15 @@ import { acoesLinha, detalheLinha, linhaVazia, selecaoEmTabela } from "./tabela.
 import { ErroCampo, abrirDialogo, atualizarContador, encerrarSemVerificar } from "./formularios.js";
 import { descreverMunicipio } from "./componentes.js";
 import { irPara } from "./navegacao.js";
-import { abrirNota, aplicarServico, escolherTomador, iniciarSubstituicao, limparEmissao, preencherObra } from "./emitir.js";
+import {
+  abrirNota,
+  aplicarServico,
+  escolherTomador,
+  iniciarSubstituicao,
+  limparEmissao,
+  preencherBeneficiario,
+  preencherObra,
+} from "./emitir.js";
 import { atualizando } from "./atualizacao.js";
 import { preencherLocacao } from "./locacao.js";
 
@@ -253,6 +261,7 @@ async function levarParaEmissao(comando, n, { manterDescricao, aviso, orientacao
   $("#local-prestacao").value = r.local_prestacao ?? "";
   descreverMunicipio($("#local-prestacao"));
   preencherObra(r.obra);
+  preencherBeneficiario(r.beneficiario, r.data_pagamento);
   await preencherLocacao(r.imovel, r.bens_moveis);
   const avisos = [aviso];
   if (!servicoAchado) avisos.push("Nenhum serviço do cadastro tem o mesmo código: escolha o serviço.");

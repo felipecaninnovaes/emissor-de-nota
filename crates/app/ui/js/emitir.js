@@ -48,7 +48,80 @@ export function renderizarServicosEmitir() {
   } else {
     aplicarServico();
   }
+  mostrarBlocoSaude();
   atualizarPrimeirosPassos();
+}
+
+// ---- Receita Saúde (spec 0009): beneficiário e data do pagamento, só na empresa com a seção no cadastro
+
+/** Mostra o bloco na empresa de saúde; nas outras, o bloco some e fica vazio (não vai no pedido). */
+function mostrarBlocoSaude() {
+  const saude = !!estado.empresa?.receita_saude;
+  if (!saude) limparBeneficiario();
+  $("#bloco-saude").hidden = !saude;
+}
+
+/** Beneficiários sugeridos para o tomador escolhido: CPF e nome das notas anteriores dele nesta empresa. */
+let sugestoes = [];
+
+function limparBeneficiario() {
+  $("#beneficiario-cpf").value = "";
+  $("#beneficiario-nome").value = "";
+  $("#data-pagamento").value = "";
+}
+
+/** Preenche o bloco com o beneficiário e a data de uma nota (refazer, substituir). */
+export function preencherBeneficiario(beneficiario, dataPagamento) {
+  $("#beneficiario-cpf").value = beneficiario ? FORMATOS.cpf.mascara(beneficiario.cpf) : "";
+  $("#beneficiario-nome").value = beneficiario?.nome ?? "";
+  $("#data-pagamento").value = dataPagamento ?? "";
+}
+
+async function sugerirBeneficiarios(t) {
+  sugestoes = [];
+  $("#beneficiarios-cpf").replaceChildren();
+  $("#beneficiarios-nome").replaceChildren();
+  if (!t || !estado.empresa?.receita_saude) return;
+  const empresaId = estado.empresa.id;
+  let lista;
+  try {
+    lista = await chamar("beneficiarios_anteriores", { empresaId, tomadorId: t.pessoa_id });
+  } catch {
+    return; // só sugestão: sem ela, o operador digita
+  }
+  // Outro tomador escolhido enquanto a consulta corria: a lista não é dele.
+  if (estado.tomador !== t || estado.empresa?.id !== empresaId) return;
+  sugestoes = lista;
+  $("#beneficiarios-cpf").replaceChildren(...lista.map((b) => new Option(b.nome, FORMATOS.cpf.mascara(b.cpf))));
+  $("#beneficiarios-nome").replaceChildren(...lista.map((b) => new Option(FORMATOS.cpf.mascara(b.cpf), b.nome)));
+}
+
+// Escolhida uma sugestão por um dos campos, o outro vem junto.
+$("#beneficiario-cpf").addEventListener("change", (ev) => {
+  const b = sugestoes.find((s) => s.cpf === soDigitos(ev.target.value));
+  if (b && !$("#beneficiario-nome").value.trim()) $("#beneficiario-nome").value = b.nome;
+});
+$("#beneficiario-nome").addEventListener("change", (ev) => {
+  const b = sugestoes.find((s) => s.nome === ev.target.value.trim());
+  if (b && !soDigitos($("#beneficiario-cpf").value)) $("#beneficiario-cpf").value = FORMATOS.cpf.mascara(b.cpf);
+});
+
+/** Campo da tela para cada erro `campo: motivo` do bloco Receita Saúde que a prévia devolve. */
+const CAMPOS_SAUDE = [
+  [/^destinatario\.nome: /, "#beneficiario-nome"],
+  [/^destinatario(\.cpf)?: /, "#beneficiario-cpf"],
+  [/^data_pagamento: /, "#data-pagamento"],
+];
+
+function errosDoBlocoSaude(erros) {
+  const marcados = [];
+  for (const e of erros) {
+    const achado = CAMPOS_SAUDE.find(([re]) => re.test(e));
+    if (!achado) continue;
+    const msg = e.replace(achado[0], "");
+    marcados.push({ el: $(achado[1]), msg: msg.charAt(0).toUpperCase() + msg.slice(1) });
+  }
+  return marcados;
 }
 
 /** Preenche a tela com o serviço escolhido; com `manterDescricao`, a descrição digitada fica. */
@@ -228,6 +301,7 @@ export function limparEmissao() {
   $("#info-compl").value = "";
   limparLocalPrestacao();
   limparObra();
+  limparBeneficiario();
   limparLocacao();
   mostrarLocacao(estado.servicos?.find((x) => x.id === Number($("#servico").value)));
   $("#mes-ref").value = mesPadrao();
@@ -251,6 +325,7 @@ export function escolherTomador(t) {
     t && `${t.tomador.nome} — ${formatarDocumento(t.tomador.documento)}`,
   );
   $("#local-do-tomador").hidden = !t?.tomador.endereco;
+  sugerirBeneficiarios(t);
 }
 
 /** Local da prestação = endereço do tomador: o município vem do cadastro e o CEP é consultado para o nome da cidade. */
@@ -308,6 +383,9 @@ function montarPedido() {
   if (!servicoId) throw new ErroCampo("servico", 'Escolha o serviço (cadastre um em "Serviços").');
   const valor = valorDigitado($("#valor").value);
   if (!valor) throw new ErroCampo("valor", "Informe o valor.");
+  // O bloco Receita Saúde só vale à mostra (empresa de saúde).
+  const saude = !$("#bloco-saude").hidden;
+  const campo = (id) => (saude ? vazio($(id).value) : null);
   return {
     empresa_id: estado.empresa.id,
     tomador: estado.tomador?.pessoa_id ?? null,
@@ -324,6 +402,9 @@ function montarPedido() {
     reter_iss: estado.reter?.iss ?? null,
     reter_irrf_ate_o_limite: estado.reter?.irrfAteOLimite ?? false,
     reter_contribuicoes_ate_o_limite: estado.reter?.contribuicoesAteOLimite ?? false,
+    beneficiario_cpf: campo("#beneficiario-cpf"),
+    beneficiario_nome: campo("#beneficiario-nome"),
+    data_pagamento: campo("#data-pagamento"),
     substituir: substituicao && {
       nfse_id: substituicao.nfse_id,
       motivo: $("#subst-motivo").value,
@@ -415,6 +496,8 @@ async function revisar() {
   linhas.push(
     ["Prestador", previa.prestador],
     ["Tomador", previa.tomador ?? "Não identificado"],
+    ...(previa.beneficiario ? [["Beneficiário", previa.beneficiario]] : []),
+    ...(pedido.data_pagamento ? [["Data do pagamento", pedido.data_pagamento.split("-").reverse().join("/")]] : []),
     [previa.locacao ? "Valor (parte do locador)" : "Valor", "R$ " + moeda(previa.valor)],
     ["Competência", previa.competencia],
     ["Descrição", previa.descricao],
@@ -471,7 +554,10 @@ async function revisar() {
   revisaoComErros = previa.erros.length > 0;
   $("#previa-pdf").disabled = revisaoComErros;
   $("#revisao").hidden = false;
-  $("#revisao").scrollIntoView({ behavior: "smooth" });
+  // Erro do beneficiário ou da data: marcado também junto do campo, que recebe o foco.
+  const noBloco = errosDoBlocoSaude(previa.erros);
+  if (noBloco.length) mostrarErros(noBloco);
+  else $("#revisao").scrollIntoView({ behavior: "smooth" });
 }
 
 /** "1500.00" → centavos, sem ponto flutuante. */
@@ -620,12 +706,16 @@ $("#confirmar-emissao").addEventListener("click", async () => {
           descricao: emitido.descricao,
           informacoes_complementares: emitido.informacoes_complementares,
           obra: emitido.obra,
+          beneficiario: emitido.beneficiario_cpf
+            ? { cpf: soDigitos(emitido.beneficiario_cpf), nome: emitido.beneficiario_nome ?? "" }
+            : null,
         });
       // Prepara a próxima nota (mesmo serviço e mês) sem permitir reenviar a anterior por engano.
       encerrarSubstituicao();
       escolherTomador(null);
       $("#valor").value = "";
       $("#info-compl").value = "";
+      limparBeneficiario();
       limparLocalPrestacao();
       limparObra();
       aplicarServico();

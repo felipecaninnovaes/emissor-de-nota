@@ -177,6 +177,8 @@ fn main() {
             comandos::empresas::exportar_empresas,
             comandos::empresas::ler_exportacao_empresas,
             comandos::empresas::importar_empresas,
+            comandos::receita_saude::ocupacoes_receita_saude,
+            comandos::receita_saude::beneficiarios_anteriores,
             comandos::tomadores::buscar_tomadores,
             comandos::tomadores::listar_tomadores,
             comandos::tomadores::buscar_tomadores_de_outras_empresas,

@@ -46,6 +46,14 @@ pub struct PedidoDto {
     /// Nota de locação 99.04: os bens móveis digitados na nota.
     #[serde(default)]
     bens_moveis: Vec<nfse_core::locacao::BemMovel>,
+    /// Beneficiário (spec 0009): CPF e nome como digitados; os dois vazios = sem beneficiário.
+    #[serde(default)]
+    beneficiario_cpf: Option<String>,
+    #[serde(default)]
+    beneficiario_nome: Option<String>,
+    /// `AAAA-MM-DD`; vazio = a data da emissão.
+    #[serde(default)]
+    data_pagamento: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +71,23 @@ impl PedidoDto {
                 NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").map_err(|_| "mês de referência inválido")?,
             ),
             None => None,
+        };
+        let data_pagamento = match vazio_para_none(self.data_pagamento) {
+            Some(d) => Some(
+                NaiveDate::parse_from_str(&d, "%Y-%m-%d").map_err(|_| "data_pagamento: data do pagamento inválida")?,
+            ),
+            None => None,
+        };
+        // Só um dos dois preenchido vai assim mesmo: `Emissor::validar` aponta o que falta no campo.
+        let beneficiario = match (
+            vazio_para_none(self.beneficiario_cpf),
+            vazio_para_none(self.beneficiario_nome),
+        ) {
+            (None, None) => None,
+            (cpf, nome) => Some(nfse_emissor::BeneficiarioPedido {
+                cpf: cpf.unwrap_or_default(),
+                nome: nome.unwrap_or_default(),
+            }),
         };
         Ok(PedidoEmissao {
             empresa_id: self.empresa_id,
@@ -88,8 +113,8 @@ impl PedidoDto {
             }),
             imovel: self.imovel,
             bens_moveis: self.bens_moveis,
-            beneficiario: None,
-            data_pagamento: None,
+            beneficiario,
+            data_pagamento,
         })
     }
 }
@@ -100,6 +125,8 @@ pub struct PreviaDto {
     serie: String,
     prestador: String,
     tomador: Option<String>,
+    /// Beneficiário que vai no `dest`: `NOME (CPF)`.
+    beneficiario: Option<String>,
     descricao: String,
     valor: String,
     competencia: String,
@@ -267,6 +294,7 @@ pub async fn previa_dps(estado: State<'_, Estado>, pedido: PedidoDto) -> R<Previ
         serie: dps.serie,
         prestador: format!("{} ({})", empresa.nome, empresa.cnpj),
         tomador: dps.tomador.map(|t| t.nome),
+        beneficiario: dps.destinatario.map(|d| format!("{} ({})", d.nome, d.cpf)),
         descricao: dps.servico.descricao,
         valor: dps.valores.servico.to_string(),
         competencia: dps.competencia.format("%d/%m/%Y").to_string(),
@@ -523,6 +551,37 @@ mod testes {
         );
         assert_eq!(pedido.bens_moveis.len(), 1);
         assert_eq!(pedido.bens_moveis[0].quantidade, 2);
+    }
+
+    #[test]
+    fn pedido_leva_beneficiario_e_data_do_pagamento() {
+        // Spec 0009 (R3, R7): os dois campos do beneficiário vazios = sem beneficiário.
+        let base = r#""empresa_id": 1, "tomador": 3, "servico_id": 2, "valor": "180,00",
+            "descricao": null, "mes_referencia": null, "informacoes_complementares": null"#;
+        let pedido = |extra: &str| {
+            serde_json::from_str::<PedidoDto>(&format!("{{{base}{extra}}}"))
+                .unwrap()
+                .pedido()
+        };
+        let p = pedido(
+            r#", "beneficiario_cpf": "111.444.777-35", "beneficiario_nome": "JOAO", "data_pagamento": "2027-10-24""#,
+        )
+        .unwrap();
+        assert_eq!(
+            p.beneficiario,
+            Some(nfse_emissor::BeneficiarioPedido {
+                cpf: "111.444.777-35".into(),
+                nome: "JOAO".into()
+            })
+        );
+        assert_eq!(p.data_pagamento, NaiveDate::from_ymd_opt(2027, 10, 24));
+
+        let vazio = pedido(r#", "beneficiario_cpf": " ", "beneficiario_nome": "", "data_pagamento": """#).unwrap();
+        assert_eq!((vazio.beneficiario, vazio.data_pagamento), (None, None));
+        // Só o nome: vai, e a validação aponta o CPF que falta.
+        let so_nome = pedido(r#", "beneficiario_nome": "JOAO""#).unwrap();
+        assert_eq!(so_nome.beneficiario.unwrap().cpf, "");
+        assert!(pedido(r#", "data_pagamento": "24/10/2027""#).is_err());
     }
 
     #[test]
