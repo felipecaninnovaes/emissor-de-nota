@@ -147,7 +147,8 @@ impl Banco {
 
     /// O certificado do escritório (sem abrir o cofre) e as empresas que o usam.
     pub async fn certificado_escritorio(&self) -> Resultado<Option<CertificadoEscritorio>> {
-        let mut tx = self.transacao().await?;
+        // Só leitura: transação comum (DEFERRED), para não esperar as gravações de um lote em curso.
+        let mut tx = self.pool().begin().await?;
         let Some(linha) =
             sqlx::query("SELECT titular, documento, valido_de, valido_ate FROM certificado_escritorio WHERE ativo = 1")
                 .fetch_optional(&mut *tx)
@@ -539,6 +540,53 @@ mod testes {
     }
 
     /// CA13 (R10): remover é recusado enquanto alguma empresa o usa, e a mensagem diz qual.
+    /// Empresa arquivada em "do escritório" volta em "próprio", como um cadastro novo, e a troca fica na
+    /// auditoria.
+    #[tokio::test]
+    async fn empresa_reativada_volta_ao_certificado_proprio() {
+        let (banco, cofre, _) = banco_com_empresa().await;
+        let pfx = PfxDeTeste::ecnpj("12ABC34501DE35").gerar("1234");
+        banco
+            .importar_certificado_escritorio(&cofre, &pfx, "1234")
+            .await
+            .unwrap();
+        let empresa = outra_empresa(&banco, "45723174000110", "TERCEIRA LTDA").await;
+        banco
+            .definir_certificado_usado(empresa.id, CertificadoUsado::Escritorio)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE empresa SET ativa = 0 WHERE id = ?")
+            .bind(empresa.id)
+            .execute(banco.pool())
+            .await
+            .unwrap();
+
+        let reativada = outra_empresa(&banco, "45723174000110", "TERCEIRA LTDA").await;
+        assert_eq!(reativada.id, empresa.id);
+        assert_eq!(reativada.certificado_usado, CertificadoUsado::Proprio);
+        let auditoria = banco.auditoria(100).await.unwrap();
+        assert!(
+            auditoria.iter().any(|(_, a, _, d)| a == "certificado_usado_alterado"
+                && d.as_deref() == Some("escritorio → proprio (empresa reativada)")),
+            "{auditoria:?}"
+        );
+    }
+
+    /// Sem nenhuma empresa usando, o certificado do escritório vencendo não alerta.
+    #[tokio::test]
+    async fn certificado_do_escritorio_sem_uso_nao_alerta() {
+        let (banco, cofre, _) = banco_com_empresa().await;
+        let agora = Utc::now();
+        let pfx = PfxDeTeste::ecnpj("12ABC34501DE35")
+            .validade(agora - Duration::days(300), agora + Duration::days(5))
+            .gerar("1234");
+        banco
+            .importar_certificado_escritorio(&cofre, &pfx, "1234")
+            .await
+            .unwrap();
+        assert!(banco.certificados_vencendo(30).await.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn remocao_recusada_lista_as_empresas() {
         let (banco, cofre, empresa) = banco_com_empresa().await;

@@ -692,17 +692,6 @@
         <p class="ajuda">Se informar o endereço, preencha CEP, município, logradouro e bairro.</p>
       </fieldset>
       <fieldset class="bloco">
-        <legend>Certificado</legend>
-        <div class="grade">
-          <div class="c12"><label for="empresa-certificado-usado">Certificado usado</label><select id="empresa-certificado-usado" name="certificado_usado">
-            <option value="proprio">Próprio (e-CNPJ da empresa ou e-CPF do responsável)</option>
-            <option value="escritorio">Do escritório (procuração)</option></select>
-            <p class="ajuda"><span class="selo experimental">Experimental</span> "Do escritório" usa o certificado cadastrado em
-              Configurações, e a empresa precisa ter outorgado procuração eletrônica para ele no e-CAC, no serviço da NFS-e.
-              O e-CPF próprio também é experimental. A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p></div>
-        </div>
-      </fieldset>
-      <fieldset class="bloco">
         <legend>Contato</legend>
         <div class="grade">
           <div class="c4"><label for="tomador-telefone">Telefone</label><input id="tomador-telefone" name="telefone" data-formato="telefone" inputmode="tel"></div>
@@ -1138,6 +1127,17 @@
             <option value="homologacao">Homologação (testes, sem valor fiscal)</option><option value="producao">Produção</option></select></div>
         </div>
         <p class="ajuda">Cada ambiente e série tem numeração própria.</p>
+      </fieldset>
+      <fieldset class="bloco">
+        <legend>Certificado</legend>
+        <div class="grade">
+          <div class="c12"><label for="empresa-certificado-usado">Certificado usado</label><select id="empresa-certificado-usado" name="certificado_usado">
+            <option value="proprio">Próprio (e-CNPJ da empresa ou e-CPF do responsável)</option>
+            <option value="escritorio">Do escritório (procuração)</option></select>
+            <p class="ajuda"><span class="selo experimental">Experimental</span> "Do escritório" usa o certificado cadastrado em
+              Configurações, e a empresa precisa ter outorgado procuração eletrônica para ele no e-CAC, no serviço da NFS-e.
+              O e-CPF próprio também é experimental. A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p></div>
+        </div>
       </fieldset>
       <fieldset class="bloco">
         <legend>Contato</legend>

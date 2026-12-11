@@ -264,16 +264,18 @@ impl Banco {
         .await?
         .get(0);
 
-        // Empresa arquivada (tinha notas) volta com o histórico e os dados novos.
-        let arquivada: Option<i64> = sqlx::query("SELECT id FROM empresa WHERE pessoa_id = ? AND ativa = 0")
-            .bind(pessoa_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .map(|r| r.get(0));
-        if let Some(id) = arquivada {
+        // Empresa arquivada (tinha notas) volta com o histórico e os dados novos. Como um cadastro novo,
+        // volta ao certificado próprio: quem quiser o do escritório escolhe de novo (spec 0005).
+        let arquivada: Option<(i64, String)> =
+            sqlx::query("SELECT id, certificado_usado FROM empresa WHERE pessoa_id = ? AND ativa = 0")
+                .bind(pessoa_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .map(|r| (r.get(0), r.get(1)));
+        if let Some((id, usado)) = arquivada {
             sqlx::query(
                 "UPDATE empresa SET inscricao_municipal = ?, municipio_emissor = ?, regime_json = ?, ambiente = ?,
-                     serie = ?, chave_pix = ?, ativa = 1 WHERE id = ?",
+                     serie = ?, chave_pix = ?, certificado_usado = 'proprio', ativa = 1 WHERE id = ?",
             )
             .bind(&nova.inscricao_municipal)
             .bind(&nova.municipio_emissor)
@@ -285,6 +287,10 @@ impl Banco {
             .execute(&mut *tx)
             .await?;
             auditar_em(&mut tx, "empresa_reativada", id, nova.cnpj.as_str()).await?;
+            if usado != CertificadoUsado::Proprio.como_texto() {
+                let detalhe = format!("{usado} → proprio (empresa reativada)");
+                auditar_em(&mut tx, "certificado_usado_alterado", id, &detalhe).await?;
+            }
             tx.commit().await?;
             return self.empresa(id).await;
         }
@@ -593,7 +599,9 @@ impl Banco {
                 })
             })
             .collect::<Resultado<Vec<_>>>()?;
+        // O do escritório só alerta se alguma empresa o usa: sem uso, o vencimento não afeta a emissão.
         if let Some(escritorio) = self.certificado_escritorio().await?
+            && !escritorio.empresas.is_empty()
             && escritorio.resumo.valido_ate <= Utc::now() + chrono::Duration::days(dias)
         {
             let n = escritorio.empresas.len() as i64;

@@ -215,8 +215,9 @@ export function editarEmpresa(empresa) {
       if (nova && usado !== "escritorio") setTimeout(() => importarCertificado(nova), 0);
       return;
     }
-    if (usado !== empresa.certificado_usado) await definirCertificado(empresa.id);
+    // Primeiro o cadastro (pode ser repetido sem efeito); a troca de certificado, auditada, só depois.
     await chamar("atualizar_empresa", { empresaId: empresa.id, empresa: dados }).catch(naChave);
+    if (usado !== empresa.certificado_usado) await definirCertificado(empresa.id);
     toast(
       mudaEmissao
         ? `Empresa agora emite em ${NOME_AMBIENTE[d.ambiente]}, série ${d.serie.trim()}. Confira o próximo número e a IM em "Numeração / IM".`
