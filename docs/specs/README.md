@@ -10,3 +10,4 @@ Uma pasta por mudança: `NNNN-slug/` com `spec.md` (o quê/por quê), `plan.md` 
 | [0006](0006-previa-da-nota-em-pdf/spec.md) | Prévia da nota em PDF | implementada |
 | [0007](0007-locacao-de-bens-imoveis-e-moveis/spec.md) | Locação de bens imóveis e móveis | implementada |
 | [0008](0008-dps-incerta-com-certificado-vencido/spec.md) | DPS incerta presa com certificado vencido | aprovada |
+| [0009](0009-exportacao-receita-saude/spec.md) | Exportação para o Receita Saúde (Carnê-Leão) | aprovada |
