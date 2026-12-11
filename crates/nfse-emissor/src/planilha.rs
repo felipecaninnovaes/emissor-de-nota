@@ -79,10 +79,11 @@ impl Coluna {
             | "observacao"
             | "observacoes"
             | "obs" => Coluna::Informacoes,
+            // Só nomes específicos: "Paciente" ou "Pagamento" soltos são colunas comuns de controle
+            // (o nome para referência, a forma de pagamento) e continuam ignorados, como antes.
             "cpfbeneficiario" | "cpfdobeneficiario" | "cpfpaciente" | "cpfdopaciente" => Coluna::CpfBeneficiario,
-            "nomebeneficiario" | "nomedobeneficiario" | "beneficiario" | "paciente" | "nomepaciente"
-            | "nomedopaciente" => Coluna::NomeBeneficiario,
-            "datapagamento" | "datadopagamento" | "pagamento" | "pagoem" => Coluna::DataPagamento,
+            "nomebeneficiario" | "nomedobeneficiario" | "nomepaciente" | "nomedopaciente" => Coluna::NomeBeneficiario,
+            "datapagamento" | "datadopagamento" | "pagoem" => Coluna::DataPagamento,
             _ => return None,
         };
         Some(c)
@@ -260,11 +261,18 @@ mod testes {
 
     #[test]
     fn colunas_do_beneficiario_e_do_pagamento() {
-        let csv = "CPF/CNPJ;Valor;CPF do paciente;Paciente;Data do pagamento\r\n52998224725;180;111.444.777-35;Joao;24/10/2027\r\n";
+        let csv = "CPF/CNPJ;Valor;CPF do paciente;Nome do paciente;Data do pagamento\r\n52998224725;180;111.444.777-35;Joao;24/10/2027\r\n";
         let l = &ler("x.csv", csv.as_bytes()).unwrap()[0];
         assert_eq!(l.campo(Coluna::CpfBeneficiario), Some("111.444.777-35"));
         assert_eq!(l.campo(Coluna::NomeBeneficiario), Some("Joao"));
         assert_eq!(l.campo(Coluna::DataPagamento), Some("24/10/2027"));
+
+        // "Paciente", "Beneficiario" e "Pagamento" soltos continuam ignorados.
+        let csv = "CPF/CNPJ;Valor;Paciente;Beneficiario;Pagamento\r\n52998224725;180;Joao;Joao;PIX\r\n";
+        let l = &ler("x.csv", csv.as_bytes()).unwrap()[0];
+        for c in [Coluna::CpfBeneficiario, Coluna::NomeBeneficiario, Coluna::DataPagamento] {
+            assert_eq!(l.campo(c), None);
+        }
     }
 
     #[test]
