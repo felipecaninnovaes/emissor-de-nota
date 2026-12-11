@@ -557,16 +557,6 @@ impl Banco {
         linha.map(|r| Ok((r.get(0), data(r.get(1))?))).transpose()
     }
 
-    /// Início e fim da validade do certificado ativo (sem abrir o cofre), para conferir se está vencido
-    /// sem decifrar o `.pfx`.
-    pub async fn validade_certificado(&self, empresa_id: i64) -> Resultado<Option<(DateTime<Utc>, DateTime<Utc>)>> {
-        let linha = sqlx::query("SELECT valido_de, valido_ate FROM certificado WHERE empresa_id = ? AND ativo = 1")
-            .bind(empresa_id)
-            .fetch_optional(self.pool())
-            .await?;
-        linha.map(|r| Ok((data(r.get(0))?, data(r.get(1))?))).transpose()
-    }
-
     /// Troca a validade gravada do certificado ativo, para os testes simularem um certificado vencido
     /// (a conferência lê estas datas, não o `.pfx`).
     #[cfg(any(test, feature = "teste"))]
@@ -852,24 +842,25 @@ pub(crate) mod testes {
     #[tokio::test]
     async fn validade_do_certificado_ativo_sem_o_cofre() {
         let (banco, cofre, empresa) = banco_com_empresa().await;
-        assert!(banco.validade_certificado(empresa.id).await.unwrap().is_none());
+        assert!(banco.certificado_proprio(empresa.id).await.unwrap().is_none());
         banco
             .importar_certificado(&cofre, empresa.id, PFX, "1234")
             .await
             .unwrap();
-        let (de, ate) = banco.validade_certificado(empresa.id).await.unwrap().unwrap();
-        assert!(de < Utc::now() && Utc::now() < ate);
+        let resumo = banco.certificado_proprio(empresa.id).await.unwrap().unwrap();
+        assert!(resumo.valido_de < Utc::now() && Utc::now() < resumo.valido_ate);
+        assert_eq!(resumo.documento, Some(Inscricao::Cnpj(empresa.cnpj.clone())));
         sqlx::query("UPDATE certificado SET valido_ate = '2026-11-10T23:59:59Z'")
             .execute(banco.pool())
             .await
             .unwrap();
-        let (_, ate) = banco.validade_certificado(empresa.id).await.unwrap().unwrap();
+        let ate = banco.certificado_proprio(empresa.id).await.unwrap().unwrap().valido_ate;
         assert_eq!(ate.format("%d/%m/%Y").to_string(), "10/11/2026");
         sqlx::query("UPDATE certificado SET ativo = 0")
             .execute(banco.pool())
             .await
             .unwrap();
-        assert!(banco.validade_certificado(empresa.id).await.unwrap().is_none());
+        assert!(banco.certificado_proprio(empresa.id).await.unwrap().is_none());
     }
 
     #[tokio::test]

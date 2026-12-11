@@ -61,9 +61,7 @@ impl<C: Conector> Emissor<C> {
             } else {
                 " ou encerre a DPS sem verificar"
             };
-            return Err(ErroEmissao::Regra(format!(
-                "{fora}: importe o certificado novo da empresa{saida}"
-            )));
+            return Err(ErroEmissao::Regra(format!("{fora}: {}{saida}", fora.orientacao())));
         }
         let (_, sefin) = self.conectar(&empresa, dps.ambiente).await?;
         self.reconciliar_com(&sefin, dps_id).await

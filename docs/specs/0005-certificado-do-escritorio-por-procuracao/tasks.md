@@ -32,7 +32,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA1, CA1b, CA2, CA3, CA5, CA11, CA12, CA13; aviso na troca de documento
   - Verificar: `just test -p nfse-db`
 
-- [ ] **T6** — Emissor conecta e valida pelo certificado escolhido
+- [x] **T6** — Emissor conecta e valida pelo certificado escolhido
   - Requisitos: R4, R5, R12
   - Arquivos: `crates/nfse-emissor/src/certificado.rs` (novo), `lib.rs` (`conectar`, `validar_com`), `reconciliacao.rs`, `testes.rs` (`SefinSimulada` registra o thumbprint)
   - Teste: CA6, CA7, CA8, CA8b, CA18

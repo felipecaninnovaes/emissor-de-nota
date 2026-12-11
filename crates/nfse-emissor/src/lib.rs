@@ -19,6 +19,7 @@ pub mod planilha_tomadores;
 pub mod valores;
 
 mod cancelamento;
+mod certificado;
 mod copia;
 mod diagnostico;
 mod envio_email;
@@ -27,6 +28,7 @@ mod previa;
 mod reconciliacao;
 mod substituicao;
 
+pub use certificado::{CertificadoForaDaValidade, ForaDaValidade};
 pub use copia::Refazer;
 pub use diagnostico::mascarar_xml;
 pub use montagem::{
@@ -327,29 +329,10 @@ impl<C: Conector> Emissor<C> {
         empresa: &Empresa,
         ambiente: Ambiente,
     ) -> Result<(std::sync::Arc<CertificadoA1>, C::S), ErroEmissao> {
-        let cert = self.banco.certificado_ativo(&self.cofre, empresa.id).await?;
+        // O único ponto que escolhe entre o certificado próprio e o do escritório (spec 0005, R4).
+        let (cert, _) = self.banco.abrir_certificado_escolhido(&self.cofre, empresa.id).await?;
         let sefin = self.conector.conectar(&cert, ambiente).map_err(ErroEmissao::Sefin)?;
         Ok((std::sync::Arc::new(cert), sefin))
-    }
-
-    /// Confere, pelas datas gravadas (sem o cofre nem a rede), se o certificado ativo da empresa está
-    /// fora da validade agora. `None` também quando não há certificado: quem precisa dele diz isso.
-    pub async fn certificado_fora_da_validade(
-        &self,
-        empresa_id: i64,
-    ) -> Result<Option<CertificadoForaDaValidade>, ErroEmissao> {
-        let Some((de, ate)) = self.banco.validade_certificado(empresa_id).await? else {
-            return Ok(None);
-        };
-        let agora = chrono::Utc::now();
-        let data = |d: chrono::DateTime<chrono::Utc>| d.with_timezone(&agora_brasilia().timezone()).date_naive();
-        Ok(if agora > ate {
-            Some(CertificadoForaDaValidade::Vencido(data(ate)))
-        } else if agora < de {
-            Some(CertificadoForaDaValidade::AindaNaoValido(data(de)))
-        } else {
-            None
-        })
     }
 
     /// Monta a DPS do pedido como ela sairia agora e lista o que impede a emissão, sem reservar
@@ -448,12 +431,13 @@ impl<C: Conector> Emissor<C> {
                 regras.push(mensagem);
             }
         }
-        if self.banco.certificado_resumo(empresa.id).await?.is_none() {
-            regras.push("a empresa não tem certificado digital importado".into());
+        // O certificado escolhido pela empresa: o próprio ou o do escritório (spec 0005, R5).
+        if self.banco.certificado_escolhido(empresa.id).await?.is_none() {
+            regras.push(certificado::sem_certificado(&empresa).into());
         } else if let Some(fora) = self.certificado_fora_da_validade(empresa.id).await? {
             // Antes de reservar número: com o certificado vencido o envio falharia no TLS e a DPS
             // ficaria incerta (spec 0008).
-            regras.push(format!("{fora}; importe o certificado novo da empresa"));
+            regras.push(format!("{fora}; {}", fora.orientacao()));
         }
         dps.versao_aplicativo = self.versao_aplicativo.clone();
         dps.leiaute = self.banco.leiaute_dps(empresa.ambiente).await?;
@@ -854,27 +838,6 @@ impl<C: Conector> Emissor<C> {
                 Ok(pessoa)
             }
             None => Ok(self.banco.salvar_tomador(empresa_id, novo, "email").await?),
-        }
-    }
-}
-
-/// Certificado ativo fora da validade, com a data no horário de Brasília. Valer só no futuro conta como
-/// vencido, como em [`nfse_cert::CertificadoInfo::vencido_em`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CertificadoForaDaValidade {
-    Vencido(NaiveDate),
-    AindaNaoValido(NaiveDate),
-}
-
-impl std::fmt::Display for CertificadoForaDaValidade {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Vencido(d) => write!(f, "o certificado digital da empresa venceu em {}", d.format("%d/%m/%Y")),
-            Self::AindaNaoValido(d) => write!(
-                f,
-                "o certificado digital da empresa só vale a partir de {}",
-                d.format("%d/%m/%Y")
-            ),
         }
     }
 }

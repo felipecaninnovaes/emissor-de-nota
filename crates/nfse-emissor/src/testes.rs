@@ -33,6 +33,8 @@ struct SefinSimulada {
     roteiro: Arc<Mutex<VecDeque<Resposta>>>,
     recebidos: Arc<Mutex<Vec<String>>>,
     ambientes: Arc<Mutex<Vec<Ambiente>>>,
+    /// Thumbprint do certificado de cada conexão.
+    certificados: Arc<Mutex<Vec<String>>>,
     ultima_dps: Arc<Mutex<Option<String>>>,
     /// Banco fechado no envio da DPS: simula a falha do banco logo depois de a Sefin responder.
     fechar_no_envio: Arc<Mutex<Option<Banco>>>,
@@ -122,8 +124,12 @@ impl Sefin for SefinSimulada {
 impl Conector for SefinSimulada {
     type S = SefinSimulada;
 
-    fn conectar(&self, _: &CertificadoA1, ambiente: Ambiente) -> Result<SefinSimulada, ErroSefin> {
+    fn conectar(&self, certificado: &CertificadoA1, ambiente: Ambiente) -> Result<SefinSimulada, ErroSefin> {
         self.ambientes.lock().unwrap().push(ambiente);
+        self.certificados
+            .lock()
+            .unwrap()
+            .push(certificado.info().thumbprint.clone());
         Ok(self.clone())
     }
 }
@@ -169,6 +175,11 @@ struct Cenario {
 }
 
 async fn cenario(respostas: Vec<Resposta>) -> Cenario {
+    cenario_com(respostas, true).await
+}
+
+/// O cenário padrão; com `certificado_proprio` falso, a empresa fica sem certificado.
+async fn cenario_com(respostas: Vec<Resposta>, certificado_proprio: bool) -> Cenario {
     let banco = Banco::em_memoria().await.unwrap();
     let cofre = banco.criar_cofre_rapido("senha-mestra").await.unwrap();
     let empresa = banco
@@ -190,10 +201,12 @@ async fn cenario(respostas: Vec<Resposta>) -> Cenario {
         })
         .await
         .unwrap();
-    banco
-        .importar_certificado(&cofre, empresa.id, PFX, "1234")
-        .await
-        .unwrap();
+    if certificado_proprio {
+        banco
+            .importar_certificado(&cofre, empresa.id, PFX, "1234")
+            .await
+            .unwrap();
+    }
     let tomador = banco
         .salvar_tomador(
             empresa.id,
@@ -1110,6 +1123,224 @@ async fn verificar_com_certificado_vencido_nao_conecta() {
         c.emissor.banco().dps(dps_id).await.unwrap().situacao,
         SituacaoDps::Incerta
     );
+}
+
+/// Importa um certificado do escritório (e-CNPJ de outro CNPJ) e passa a empresa do cenário a usá-lo.
+/// Devolve o certificado, para conferir o que a Sefin recebeu.
+async fn usar_certificado_do_escritorio(c: &Cenario, empresa_id: i64) -> CertificadoA1 {
+    let pfx = nfse_cert::teste::PfxDeTeste::ecnpj("45723174000110").gerar("1234");
+    let banco = c.emissor.banco();
+    banco
+        .importar_certificado_escritorio(&c.emissor.cofre, &pfx, "1234")
+        .await
+        .unwrap();
+    banco
+        .definir_certificado_usado(empresa_id, nfse_db::empresas::CertificadoUsado::Escritorio)
+        .await
+        .unwrap();
+    CertificadoA1::carregar(&pfx, "1234").unwrap()
+}
+
+/// CA6 (spec 0005, R4): sem certificado próprio, a empresa em "do escritório" emite, consulta a DPS, consulta
+/// a nota e cancela com o certificado do escritório, no mTLS e na assinatura.
+#[tokio::test]
+async fn empresa_no_escritorio_usa_o_certificado_dele_em_todo_acesso() {
+    let c = cenario_com(
+        vec![
+            Resposta::Emitir(Err(ErroSefin::Incerto("timeout".into()))),
+            Resposta::ConsultarDps(Ok(Some(CHAVE.into()))),
+            Resposta::ConsultarNfse(Ok(nfse_autorizada())),
+            Resposta::Evento(Ok("<evento>homologado</evento>".into())),
+        ],
+        false,
+    )
+    .await;
+    let escritorio = usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+
+    let ResultadoEmissao::Autorizada { nfse, .. } = c.emissor.emitir(&c.pedido).await.unwrap() else {
+        panic!()
+    };
+    c.emissor
+        .cancelar(
+            nfse.id,
+            MotivoCancelamento::ErroNaEmissao,
+            "Valor informado errado na emissão",
+        )
+        .await
+        .unwrap();
+
+    let thumbprint = &escritorio.info().thumbprint;
+    assert_eq!(
+        *c.sefin.certificados.lock().unwrap(),
+        vec![thumbprint.clone(), thumbprint.clone()]
+    );
+    let recebidos = c.sefin.recebidos();
+    assert_eq!(
+        recebidos.len(),
+        4,
+        "envio, consulta da DPS, consulta da nota e cancelamento"
+    );
+    for assinado in [&recebidos[0], &recebidos[3]] {
+        let certificados = nfse_xml::verificar(assinado).expect("assinatura confere");
+        assert_eq!(certificados, vec![escritorio.certificado_der().to_vec()]);
+    }
+    // O XML continua com o CNPJ da empresa: no prestador da DPS e como autor do cancelamento.
+    assert!(recebidos[0].contains("<CNPJ>11222333000181</CNPJ>"));
+    assert!(recebidos[3].contains("<CNPJAutor>11222333000181</CNPJAutor>"));
+    assert!(c.sefin.roteiro_vazio());
+}
+
+/// CA7 (spec 0005): a empresa em "próprio" continua conectando com o certificado dela.
+#[tokio::test]
+async fn empresa_no_proprio_usa_o_certificado_da_empresa() {
+    let c = cenario(vec![Resposta::Emitir(Ok(nfse_autorizada()))]).await;
+    // Ter o do escritório cadastrado não muda nada para quem está em "próprio".
+    let pfx = nfse_cert::teste::PfxDeTeste::ecnpj("45723174000110").gerar("1234");
+    c.emissor
+        .banco()
+        .importar_certificado_escritorio(&c.emissor.cofre, &pfx, "1234")
+        .await
+        .unwrap();
+    c.emissor.emitir(&c.pedido).await.unwrap();
+    let proprio = CertificadoA1::carregar(PFX, "1234").unwrap();
+    assert_eq!(
+        *c.sefin.certificados.lock().unwrap(),
+        vec![proprio.info().thumbprint.clone()]
+    );
+    assert_eq!(
+        nfse_xml::verificar(&c.sefin.recebidos()[0]).unwrap(),
+        vec![proprio.certificado_der().to_vec()]
+    );
+}
+
+/// CA8 (spec 0005, R5): com o certificado do escritório vencido, a validação acusa o do escritório e nenhum
+/// número é reservado; sem ele cadastrado, a validação manda importá-lo.
+#[tokio::test]
+async fn certificado_do_escritorio_vencido_recusa_emissao_sem_reservar_numero() {
+    let c = cenario_com(vec![], false).await;
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    c.emissor
+        .banco()
+        .definir_validade_certificado_escritorio("2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z")
+        .await
+        .unwrap();
+
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(
+        erros
+            .iter()
+            .any(|e| e.contains("certificado do escritório") && e.contains("venceu em 10/11/2026")),
+        "{erros:?}"
+    );
+    let erro = c.emissor.emitir(&c.pedido).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("Configurações")),
+        "{erro:?}"
+    );
+    assert!(c.sefin.recebidos().is_empty());
+    assert!(c.sefin.ambientes.lock().unwrap().is_empty());
+    assert_eq!(
+        c.emissor
+            .banco()
+            .proximo_numero(c.pedido.empresa_id, Ambiente::Producao, "1")
+            .await
+            .unwrap(),
+        1,
+        "nada foi reservado"
+    );
+}
+
+#[tokio::test]
+async fn sem_certificado_do_escritorio_a_validacao_manda_importar() {
+    let c = cenario_com(vec![], false).await;
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(
+        erros
+            .iter()
+            .any(|e| e.contains("não tem certificado digital importado")),
+        "{erros:?}"
+    );
+
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(!erros.iter().any(|e| e.contains("certificado")), "{erros:?}");
+    c.emissor
+        .banco()
+        .definir_certificado_usado(c.pedido.empresa_id, nfse_db::empresas::CertificadoUsado::Proprio)
+        .await
+        .unwrap();
+    c.emissor.banco().remover_certificado_escritorio().await.unwrap();
+    c.emissor
+        .banco()
+        .definir_certificado_usado(c.pedido.empresa_id, nfse_db::empresas::CertificadoUsado::Escritorio)
+        .await
+        .unwrap_err();
+}
+
+/// CA8b (spec 0005): em "do escritório", o certificado próprio vencido não importa.
+#[tokio::test]
+async fn certificado_proprio_vencido_nao_importa_para_quem_usa_o_do_escritorio() {
+    let c = cenario(vec![]).await;
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    let erros = c.emissor.validar(&c.pedido).await.unwrap().erros();
+    assert!(!erros.iter().any(|e| e.contains("venceu")), "{erros:?}");
+}
+
+/// CA18 (spec 0005, R12): na abertura, A (escritório vencido) é pulada e B (próprio vencido, escritório
+/// válido) é consultada, cada uma pelo certificado que usa.
+#[tokio::test]
+async fn abertura_confere_o_certificado_escolhido_de_cada_empresa() {
+    let mut c = cenario(vec![Resposta::ConsultarDps(Ok(None))]).await;
+    c.emissor.janela_reconciliacao = chrono::Duration::zero();
+    // A: a empresa do cenário, no escritório. B: a filial, que passa ao escritório depois.
+    usar_certificado_do_escritorio(&c, c.pedido.empresa_id).await;
+    let id_b = filial(&c).await;
+    let da_a = dps_sem_resposta(&c, c.pedido.empresa_id).await;
+    let da_b = dps_sem_resposta(&c, id_b).await;
+    let banco = c.emissor.banco();
+
+    // Escritório vencido: A é pulada; B, no próprio (válido), é consultada.
+    banco
+        .definir_validade_certificado_escritorio("2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z")
+        .await
+        .unwrap();
+    let pendentes = c.emissor.preparar_pendentes().await.unwrap();
+    assert_eq!(pendentes.verificar, vec![da_b]);
+    assert_eq!(pendentes.puladas.len(), 1);
+    assert!(pendentes.puladas[0].to_string().contains("certificado do escritório"));
+    let erro = c.emissor.reconciliar(da_a).await.unwrap_err();
+    assert!(
+        matches!(&erro, ErroEmissao::Regra(m) if m.contains("do escritório") && m.contains("Configurações")),
+        "{erro:?}"
+    );
+
+    // Agora o contrário: B no escritório (válido) com o próprio vencido; A volta ao próprio, vencido.
+    banco
+        .definir_validade_certificado_escritorio("2025-11-10T00:00:00Z", "2099-11-10T23:59:59Z")
+        .await
+        .unwrap();
+    banco
+        .definir_certificado_usado(id_b, nfse_db::empresas::CertificadoUsado::Escritorio)
+        .await
+        .unwrap();
+    banco
+        .definir_validade_certificado(id_b, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z")
+        .await
+        .unwrap();
+    banco
+        .definir_certificado_usado(c.pedido.empresa_id, nfse_db::empresas::CertificadoUsado::Proprio)
+        .await
+        .unwrap();
+    validade_do_certificado(&c, "2025-11-10T00:00:00Z", "2026-11-10T23:59:59Z").await;
+    let pendentes = c.emissor.preparar_pendentes().await.unwrap();
+    assert_eq!(pendentes.verificar, vec![da_b], "só a DPS de B é consultada");
+    let resultados = c.emissor.reconciliar_pendentes().await.unwrap();
+    assert!(matches!(resultados.as_slice(), [(id, Ok(None))] if *id == da_b));
+    let escritorio = banco.certificado_escritorio().await.unwrap().unwrap();
+    assert_eq!(escritorio.empresas.len(), 1);
+    assert_eq!(c.sefin.certificados.lock().unwrap().len(), 1);
+    assert!(c.sefin.roteiro_vazio());
 }
 
 #[tokio::test]
