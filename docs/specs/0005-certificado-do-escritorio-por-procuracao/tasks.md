@@ -44,7 +44,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
   - Teste: CA9 (sem segundo envio), CA10, CA10b, na emissão e no cancelamento
   - Verificar: `just test -p nfse-emissor`
 
-- [ ] **T8** — DPS assinada pelo escritório e pelo e-CPF no XSD
+- [x] **T8** — DPS assinada pelo escritório e pelo e-CPF no XSD
   - Requisitos: CA14 (invariante do XML)
   - Arquivos: `crates/nfse-xml/src/dps.rs` (testes), `crates/nfse-xml/Cargo.toml` (dev-dependency do `nfse-cert` com `teste`)
   - Teste: NT 004 e NT 009 pelo `xmllint` (`#[ignore]`), `<prest>` com o CNPJ da empresa

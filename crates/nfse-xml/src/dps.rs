@@ -838,6 +838,81 @@ mod testes {
         );
     }
 
+    /// Certificados que não são o e-CNPJ da empresa prestadora (spec 0005): o do escritório (e-CNPJ de
+    /// outro CNPJ ou e-CPF) e o e-CPF próprio. Gerados no teste, nunca reais.
+    fn certificados_por_procuracao() -> Vec<(&'static str, nfse_cert::CertificadoA1)> {
+        use nfse_cert::teste::PfxDeTeste;
+        [
+            ("escritorio-ecnpj", PfxDeTeste::ecnpj("45723174000110")),
+            ("escritorio-ecpf", PfxDeTeste::ecpf("52998224725")),
+            ("proprio-ecpf", PfxDeTeste::ecpf("11144477735")),
+        ]
+        .into_iter()
+        .map(|(nome, pfx)| {
+            let cert = nfse_cert::CertificadoA1::carregar(&pfx.gerar("1234"), "1234").unwrap();
+            (nome, cert)
+        })
+        .collect()
+    }
+
+    /// CA14 (spec 0005): assinada por quem não é a empresa, a DPS continua com o CNPJ da empresa no
+    /// `<prest>`, e a assinatura confere pelo certificado de quem assinou.
+    #[test]
+    fn assinada_por_procuracao_mantem_o_prestador() {
+        let (xml, id) = gerar_dps(&exemplo()).unwrap();
+        for (nome, cert) in certificados_por_procuracao() {
+            let assinado = crate::assinar(&xml, id.as_str(), &cert).unwrap();
+            assert_eq!(
+                crate::verificar(&assinado).unwrap(),
+                vec![cert.certificado_der().to_vec()],
+                "{nome}"
+            );
+            assert!(
+                assinado.contains("<prest><CNPJ>11222333000181</CNPJ>"),
+                "{nome}: {assinado}"
+            );
+            // Tirada a assinatura, sobra a DPS gerada: o certificado não muda o conteúdo.
+            let inicio = assinado.find("<Signature").unwrap();
+            let fim = assinado.find("</Signature>").unwrap() + "</Signature>".len();
+            assert_eq!(format!("{}{}", &assinado[..inicio], &assinado[fim..]), xml, "{nome}");
+        }
+    }
+
+    /// CA14 (spec 0005): a DPS assinada pelo certificado do escritório (e-CNPJ ou e-CPF) e pelo e-CPF próprio
+    /// passa no XSD dos dois leiautes.
+    #[test]
+    #[ignore = "requer xmllint no PATH"]
+    fn assinada_por_procuracao_valida_no_xsd() {
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = std::env::temp_dir().join("nfse-xml-xsd");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (leiaute, versao) in [
+            (LeiauteDps::Nt009, "v1.01-prodrest-20261124"),
+            (LeiauteDps::Nt004, "v1.01-prodrest-20260727"),
+        ] {
+            let mut dps = exemplo();
+            dps.leiaute = leiaute;
+            let (xml, id) = gerar_dps(&dps).unwrap();
+            for (nome, cert) in certificados_por_procuracao() {
+                let arquivo = dir.join(format!("dps-{nome}-{versao}.xml"));
+                std::fs::write(&arquivo, crate::assinar(&xml, id.as_str(), &cert).unwrap()).unwrap();
+                let saida = std::process::Command::new("xmllint")
+                    .arg("--noout")
+                    .arg("--schema")
+                    .arg(raiz.join("xsd").join(versao).join("DPS_v1.01.xsd"))
+                    .arg(&arquivo)
+                    .output()
+                    .unwrap();
+                assert!(
+                    saida.status.success(),
+                    "{versao} {}: {}",
+                    arquivo.display(),
+                    String::from_utf8_lossy(&saida.stderr)
+                );
+            }
+        }
+    }
+
     #[test]
     fn gera_e_assina() {
         let pfx = include_bytes!("../../nfse-cert/tests/fixtures/teste-ecnpj-aes.pfx");
