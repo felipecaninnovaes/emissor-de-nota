@@ -203,7 +203,16 @@ impl Pintor<'_, '_> {
 
     /// Caixa de texto livre com quebra de linha; corta com reticências o que não couber, menos o
     /// `fim` (ver [`linhas_que_cabem`]).
-    fn texto_livre(&mut self, y: f32, h: f32, rotulo: Option<&str>, texto: &str, fim: Option<&str>) {
+    #[allow(clippy::too_many_arguments)]
+    fn texto_livre(
+        &mut self,
+        y: f32,
+        h: f32,
+        rotulo: Option<&str>,
+        texto: &str,
+        fim: Option<&str>,
+        inf_cont: Option<&str>,
+    ) {
         self.retangulo(COL[0], y, LARGURA, h, None, Some(0.5));
         let mut base = y + 0.24;
         if let Some(r) = rotulo {
@@ -213,7 +222,7 @@ impl Pintor<'_, '_> {
         }
         let f = self.f.conteudo.clone();
         let cabem = (((y + h - 0.08) - base) / ENTRELINHA).floor().max(0.0) as usize + 1;
-        for (i, l) in linhas_que_cabem(&f, texto, fim, LARGURA - 0.16, cabem)
+        for (i, l) in linhas_que_cabem(&f, texto, fim, inf_cont, LARGURA - 0.16, cabem)
             .iter()
             .enumerate()
         {
@@ -223,13 +232,33 @@ impl Pintor<'_, '_> {
 }
 
 /// Linhas do `texto` (corpo 7) que cabem em `cabem` linhas; o que sobra é cortado com reticências.
+/// Se o texto começa com o `inf_cont` ("Inf. Cont.: ..."), ele é abreviado primeiro (NT 008 v1.03).
 /// Se o texto termina com `fim`, ele fica inteiro nas últimas linhas e o corte é no que vem antes:
 /// os totais da Lei 12.741 vão no fim das Informações Complementares justamente para aparecerem.
-fn linhas_que_cabem(f: &Fonte, texto: &str, fim: Option<&str>, largura: f32, cabem: usize) -> Vec<String> {
+fn linhas_que_cabem(
+    f: &Fonte,
+    texto: &str,
+    fim: Option<&str>,
+    inf_cont: Option<&str>,
+    largura: f32,
+    cabem: usize,
+) -> Vec<String> {
     let todas = quebrar(f, 7.0, texto, largura);
     if todas.len() <= cabem {
         return todas;
     }
+    let abreviado =
+        inf_cont.and_then(|ic| dados::abreviar_inf_cont(texto, ic, |t| quebrar(f, 7.0, t, largura).len() <= cabem));
+    let texto = match &abreviado {
+        Some((t, _)) => {
+            let linhas = quebrar(f, 7.0, t, largura);
+            if linhas.len() <= cabem {
+                return linhas;
+            }
+            t.as_str()
+        }
+        None => texto,
+    };
     let reservado = fim
         .filter(|fim| !fim.is_empty())
         .and_then(|fim| Some((texto.strip_suffix(fim)?, quebrar(f, 7.0, fim, largura))))
@@ -572,7 +601,14 @@ fn desenhar(
     y += LINHA;
     p.celula(COL[0], y, LARGURA, 0.38, "", &d.descricao_codigo, false, 6.0);
     y += 0.38;
-    p.texto_livre(y, altura_desc, Some("Descrição do Serviço"), &d.descricao_servico, None);
+    p.texto_livre(
+        y,
+        altura_desc,
+        Some("Descrição do Serviço"),
+        &d.descricao_servico,
+        None,
+        None,
+    );
     y += altura_desc;
 
     match &d.issqn {
@@ -745,6 +781,7 @@ fn desenhar(
         None,
         &d.informacoes_complementares,
         Some(&d.totais_tributos),
+        d.inf_cont.as_deref(),
     );
 
     if let Modo::Previa { gerada_em } = modo {

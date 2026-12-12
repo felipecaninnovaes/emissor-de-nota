@@ -102,4 +102,5 @@ Danfse {
     },
     informacoes_complementares: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%",
     totais_tributos: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%",
+    inf_cont: None,
 }

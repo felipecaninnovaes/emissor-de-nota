@@ -151,15 +151,18 @@ fn corte_das_informacoes_complementares_preserva_os_totais() {
     let largura = 19.0;
     let fim = "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%";
     let texto = format!("{} | {fim}", "OBSERVAÇÃO LONGA DO CONTRIBUINTE ".repeat(60));
-    let linhas = linhas_que_cabem(&f, &texto, Some(fim), largura, 4);
+    let linhas = linhas_que_cabem(&f, &texto, Some(fim), None, largura, 4);
     assert_eq!(linhas.len(), 4);
     assert!(linhas[2].ends_with("..."), "{linhas:?}");
     assert_eq!(linhas[3], fim);
     // Sem `fim`, o corte é no fim do texto, como na Descrição do Serviço.
-    let linhas = linhas_que_cabem(&f, &texto, None, largura, 4);
+    let linhas = linhas_que_cabem(&f, &texto, None, None, largura, 4);
     assert!(linhas[3].ends_with("..."), "{linhas:?}");
     // O que cabe não muda.
-    assert_eq!(linhas_que_cabem(&f, fim, Some(fim), largura, 4), vec![fim.to_owned()]);
+    assert_eq!(
+        linhas_que_cabem(&f, fim, Some(fim), None, largura, 4),
+        vec![fim.to_owned()]
+    );
 }
 
 // ---------- prévia (spec 0006) ----------
@@ -533,4 +536,76 @@ fn locacao_continua_com_o_texto_de_hoje() {
         info.contains("Unid. 1: CIB ABCD1234, Insc. Imob. 01.02.003.0004, Ajustes: Tributos R$ 120,00"),
         "{info}"
     );
+}
+
+// ---------- abreviação do xInfComp (spec 0010, R6) ----------
+
+const CHAVE_SUBST: &str = "35111022211222333000181000000000007626107413634280";
+
+/// A NFS-e de exemplo com chave substituída, número de pedido e o `xInfComp` dado.
+fn nfse_com_inf_comp(x_inf_comp: &str) -> String {
+    NFSE.replacen(
+        "<prest>",
+        &format!("<subst><chSubstda>{CHAVE_SUBST}</chSubstda><cMotivo>99</cMotivo><xMotivo>OUTROS MOTIVOS</xMotivo></subst><prest>"),
+        1,
+    )
+    .replacen(
+        "</cServ>",
+        &format!("</cServ><infoCompl><xPed>PED-123</xPed><xInfComp>{x_inf_comp}</xInfComp></infoCompl>"),
+        1,
+    )
+}
+
+#[test]
+fn xinfcomp_e_abreviado_antes_dos_outros_campos() {
+    // CA8
+    let longo = "OBSERVAÇÃO DO CONTRIBUINTE ".repeat(75);
+    let d = dados::ler(&nfse_com_inf_comp(longo.trim())).unwrap();
+    let info = &d.informacoes_complementares;
+    assert!(info.chars().count() <= 2000, "{}", info.chars().count());
+    let inf_cont = d.inf_cont.as_deref().expect("xInfComp");
+    assert!(inf_cont.ends_with("..."), "{inf_cont}");
+    assert!(
+        info.starts_with(&format!("Inf. Cont.: {inf_cont} | NFS-e Subst.: {CHAVE_SUBST}")),
+        "{info}"
+    );
+    assert!(info.contains("Núm. Ped.: PED-123"), "{info}");
+    assert!(info.ends_with(&d.totais_tributos), "{info}");
+    // O que cabe não muda.
+    let d = dados::ler(&nfse_com_inf_comp("CURTO")).unwrap();
+    assert_eq!(d.inf_cont.as_deref(), Some("CURTO"));
+    assert!(d.informacoes_complementares.starts_with("Inf. Cont.: CURTO | "));
+}
+
+#[test]
+fn sem_espaco_nem_sem_o_xinfcomp_corta_pelo_fim() {
+    // CA9: o texto municipal (xOutInf) sozinho já passa do limite.
+    let xml = nfse_com_inf_comp("OBSERVAÇÃO").replacen(
+        "<emit>",
+        &format!("<xOutInf>{}</xOutInf><emit>", "TEXTO DO MUNICÍPIO ".repeat(110).trim()),
+        1,
+    );
+    let d = dados::ler(&xml).unwrap();
+    let info = &d.informacoes_complementares;
+    assert!(info.chars().count() <= 2000, "{}", info.chars().count());
+    assert!(info.starts_with("Inf. Cont.: ... | NFS-e Subst.:"), "{info}");
+    assert!(info.ends_with(&format!("... | {}", d.totais_tributos)), "{info}");
+}
+
+#[test]
+fn desenho_abrevia_o_xinfcomp_para_caber_na_caixa() {
+    // R6 na página: a caixa de 4 linhas não comporta o xInfComp inteiro.
+    let f = fontes().conteudo;
+    let fim = "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%";
+    let inf_cont = "OBSERVAÇÃO LONGA DO CONTRIBUINTE ".repeat(30);
+    let inf_cont = inf_cont.trim();
+    let texto = format!("Inf. Cont.: {inf_cont} | NFS-e Subst.: {CHAVE_SUBST} | Núm. Ped.: PED-123 | {fim}");
+    let linhas = linhas_que_cabem(&f, &texto, Some(fim), Some(inf_cont), 19.0, 4);
+    assert!(linhas.len() <= 4, "{linhas:?}");
+    let junto = linhas.join(" ");
+    assert!(junto.starts_with("Inf. Cont.: OBSERVAÇÃO"), "{junto}");
+    assert!(junto.contains("... | NFS-e Subst.: "), "{junto}");
+    assert!(junto.contains(CHAVE_SUBST), "chave inteira: {junto}");
+    assert!(junto.contains("Núm. Ped.: PED-123"), "{junto}");
+    assert!(junto.ends_with(fim), "totais inteiros no fim: {junto}");
 }

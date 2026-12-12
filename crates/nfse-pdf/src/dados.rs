@@ -140,6 +140,9 @@ pub struct Danfse {
     /// Totais aproximados da Lei 12.741, no fim das Informações Complementares: se o texto não
     /// couber na página, o corte é antes deles.
     pub totais_tributos: String,
+    /// `xInfComp` como está no começo das Informações Complementares ("Inf. Cont.: ..."): é o único
+    /// campo que pode ser abreviado se o texto não couber (NT 008 v1.03).
+    pub inf_cont: Option<String>,
 }
 
 // ---------- navegação no XML ----------
@@ -812,7 +815,7 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         None if tomador.is_some() => Destinatario::ProprioTomador,
         None => Destinatario::NaoIdentificado,
     };
-    let (informacoes_complementares, totais_tributos) = complementares(dps, sefin, &municipios);
+    let (informacoes_complementares, totais_tributos, inf_cont) = complementares(dps, sefin, &municipios);
 
     let tp_amb = txt(dps, &["tpAmb"]);
     Ok(Danfse {
@@ -864,6 +867,7 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         totais: totais(dps, sefin),
         informacoes_complementares,
         totais_tributos,
+        inf_cont,
     })
 }
 
@@ -1143,8 +1147,9 @@ fn unidade(u: Node) -> String {
     itens.join(", ")
 }
 
-/// Texto das Informações Complementares e, à parte, os totais aproximados que o encerram.
-fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String, String) {
+/// Texto das Informações Complementares, os totais aproximados que o encerram e o `xInfComp` como
+/// ficou no texto.
+fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String, String, Option<String>) {
     let serv = filho(dps, "serv");
     let ibscbs_dps = filho(dps, "IBSCBS");
     let info = serv.and_then(|s| filho(s, "infoCompl"));
@@ -1155,7 +1160,8 @@ fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String,
             partes.push(format!("{rotulo} {v}"));
         }
     };
-    add("Inf. Cont.:", info.and_then(|i| txt(i, &["xInfComp"])));
+    let x_inf_comp = info.and_then(|i| txt(i, &["xInfComp"]));
+    add("Inf. Cont.:", x_inf_comp);
     add("NFS-e Subst.:", txt(dps, &["subst", "chSubstda"]));
     add("Doc. Ref.:", info.and_then(|i| txt(i, &["docRef"])));
     // Nota 9: cada campo da obra como "Inf. Obra - <campo>:".
@@ -1207,16 +1213,61 @@ fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String,
     add("Item Ped.:", (!itens.is_empty()).then_some(itens.as_str()));
     add("Inf. A. T. Mun.:", sefin.x_out_inf.as_deref());
     let totais_tributos = totais_aproximados(em(dps, &["valores", "trib"]));
-    let resto = limitar(
-        &partes.join(" | "),
-        1997usize.saturating_sub(totais_tributos.chars().count() + 3),
-    );
-    let texto = if resto.is_empty() {
-        totais_tributos.clone()
-    } else {
-        format!("{resto} | {totais_tributos}")
+    let juntar = |corpo: &str| {
+        if corpo.is_empty() {
+            totais_tributos.clone()
+        } else {
+            format!("{corpo} | {totais_tributos}")
+        }
     };
-    (texto, totais_tributos)
+    let cabe = |corpo: &str| juntar(corpo).chars().count() <= LIMITE_INFO;
+    let mut corpo = partes.join(" | ");
+    let mut inf_cont = x_inf_comp.map(str::to_owned);
+    if !cabe(&corpo)
+        && let Some((abreviado, ic)) = x_inf_comp.and_then(|ic| abreviar_inf_cont(&corpo, ic, cabe))
+    {
+        corpo = abreviado;
+        inf_cont = Some(ic);
+    }
+    if !cabe(&corpo) {
+        // Nem com o xInfComp reduzido a nada: corta o resto pelo fim, sem os totais.
+        corpo = limitar(&corpo, LIMITE_INFO.saturating_sub(totais_tributos.chars().count() + 3));
+    }
+    let texto = juntar(&corpo);
+    (texto, totais_tributos, inf_cont)
+}
+
+/// Tamanho do campo Informações Complementares (item 2.4.5).
+const LIMITE_INFO: usize = 2000;
+const INF_CONT: &str = "Inf. Cont.: ";
+
+/// Informações Complementares que não cabem (NT 008 v1.03): todos os campos saem inteiros, salvo o
+/// `xInfComp`, abreviado com reticências. `texto` começa com "Inf. Cont.: {inf_cont}"; devolve o
+/// texto com o maior começo do `inf_cont` que satisfaz `cabe` e esse começo (com "..."). Se nem
+/// "Inf. Cont.: ..." couber, devolve essa forma mínima, e quem chama corta o resto pelo fim.
+/// `None` se o texto não começar pelo `inf_cont`.
+pub(crate) fn abreviar_inf_cont(texto: &str, inf_cont: &str, cabe: impl Fn(&str) -> bool) -> Option<(String, String)> {
+    let resto = texto.strip_prefix(INF_CONT)?.strip_prefix(inf_cont)?;
+    // Já abreviado nos dados: o desenho abrevia de novo a partir do mesmo começo.
+    let base: Vec<char> = inf_cont.strip_suffix("...").unwrap_or(inf_cont).chars().collect();
+    let montar = |n: usize| {
+        let ic = format!("{}...", base[..n].iter().collect::<String>().trim_end());
+        (format!("{INF_CONT}{ic}{resto}"), ic)
+    };
+    // Busca binária: um começo maior nunca ocupa menos espaço.
+    let (mut cabe_ate, mut nao_cabe) = (0, base.len() + 1);
+    if !cabe(&montar(0).0) {
+        return Some(montar(0));
+    }
+    while nao_cabe - cabe_ate > 1 {
+        let meio = (cabe_ate + nao_cabe) / 2;
+        if meio <= base.len() && cabe(&montar(meio).0) {
+            cabe_ate = meio;
+        } else {
+            nao_cabe = meio;
+        }
+    }
+    Some(montar(cabe_ate))
 }
 
 #[cfg(test)]
