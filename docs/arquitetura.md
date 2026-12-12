@@ -14,7 +14,7 @@ Workspace Cargo (`Cargo.toml`, membros `crates/*`). O núcleo fiscal não depend
 | `nfse-nacional` | Cliente mTLS da Sefin Nacional (trait `Sefin`), GZip + Base64, orientações por código de rejeição (`mensagens.rs`) |
 | `nfse-db` | SQLite (sqlx): cofre, cadastros (inclusive imóveis do locador), numeração, DPS/NFS-e, recorrências, importações, e-mail, data do pagamento e marca da exportação do Receita Saúde |
 | `nfse-emissor` | Orquestra emissão confiável, reconciliação, cancelamento, arquivamento, planilhas, pedidos por e-mail, envio de e-mail e exportação para o Receita Saúde |
-| `nfse-pdf` | DANFSe v2.0 (NT 008/2026) com `krilla` e `qrcode`, a partir do XML da NFS-e autorizada (`gerar_danfse`) ou da DPS com um `Complemento` (`gerar_previa`, a prévia sem valor fiscal) |
+| `nfse-pdf` | DANFSe v2.1 (NT 008 v1.03) com `krilla` e `qrcode`, a partir do XML da NFS-e autorizada (`gerar_danfse`) ou da DPS com um `Complemento` (`gerar_previa`, a prévia sem valor fiscal) |
 | `nfse-poc` | CLI de diagnóstico; ver [desenvolvimento.md](desenvolvimento.md#cli-nfse-poc) |
 | `app` (`emissor-nfse`) | Aplicativo Tauri 2; interface em `crates/app/ui/` |
 

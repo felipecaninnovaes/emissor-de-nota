@@ -1,6 +1,6 @@
 # 0010 — DANFSe padrão na NT 008 v1.03
 
-- **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
+- **Status:** implementada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe
 - **Data:** 2026-12-11
 - **ADRs relacionados:** —
@@ -99,3 +99,4 @@ Cada critério vira pelo menos um teste.
 | Data | Mudança | Motivo |
 |---|---|---|
 | 2026-12-11 | Criação | NT 008 v1.03 (02/12/2026) |
+| 2026-12-11 | Status: implementada | T1 a T7 do tasks.md |

@@ -1,4 +1,4 @@
-//! DANFSe v2.0 (NT 008/2026) gerado localmente a partir do XML autorizado da NFS-e.
+//! DANFSe v2.1 (modelo padrão da NT 008 v1.03) gerado localmente a partir do XML autorizado da NFS-e.
 //!
 //! Página única A4 retrato, posições e tamanhos do item 2.4.5 da NT, fontes do item 2.4,
 //! QR Code de consulta pública, supressões dos itens 2.3 e marca d'água de cancelada/substituída.
