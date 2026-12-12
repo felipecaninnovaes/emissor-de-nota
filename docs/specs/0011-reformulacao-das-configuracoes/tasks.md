@@ -15,7 +15,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA14, CA15; smoke com `pendentes` devolvendo 1 e depois 0 (aviso aparece e some, sem duplicar).
   - Verificar: `just check` e o roteiro CA14–CA15.
 
-- [ ] **T2** — Atalhos num diálogo (F1) e fim do cartão de certificados vencendo
+- [x] **T2** — Atalhos num diálogo (F1) e fim do cartão de certificados vencendo
   - Requisitos: R13, R14
   - Arquivos:
     - `crates/app/ui/index.html` (`dlg-atalhos` com a lista atual mais F1; saem os cartões "Atalhos de teclado" e "Certificados vencendo (60 dias)"; botão "Atalhos de teclado" provisório no cartão de Atualizações, que vai para Sobre na T3);

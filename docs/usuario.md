@@ -117,14 +117,16 @@ O texto do e-mail não é guardado: a nota registra só o nome do arquivo (ou "t
 - **Backup na nuvem** (serviço contratado à parte, na mesma seção): informe o **Endereço do servidor** (`https://`) e o **Token** recebidos do suporte e clique em **Salvar**; o token fica guardado cifrado e, depois, o campo pode ficar em branco para mantê-lo. **Testar conexão** mostra o cliente e se a assinatura está ativa. Com o token salvo, o sistema envia um backup ao abrir, no máximo uma vez por dia (falha, como sem internet, não atrapalha o uso e fica na auditoria); **Enviar agora** força um. O backup vai cifrado com a senha mestra, e o servidor não consegue abri-lo. A lista mostra os backups guardados no servidor: para voltar a um deles, digite a senha mestra do backup e clique em **Restaurar…** na linha; o sistema baixa, confere e restaura como em **Restaurar backup…** (reinicia e pede a conferência da numeração). Com a assinatura inativa, novos backups não são enviados, mas os anteriores continuam disponíveis para restaurar.
 - **Diagnóstico**: versão, sistema, leiautes da DPS e as últimas linhas do log, com **Copiar diagnóstico** e **Abrir pasta de logs**. O log é um arquivo por dia (os 14 mais recentes) com o ciclo de cada emissão e as respostas da Sefin, sem senhas nem o XML completo. **Log detalhado** acrescenta eventos internos (use só para investigar um problema).
 - **E-mail das notas**: servidor SMTP da conta que envia as notas; **Enviar teste**. Pode enviar sozinho depois de cada emissão. A nota cancelada tem assunto e mensagem próprios, com as mesmas variáveis e também `{motivo}` e `{justificativa}`, lidos do evento de cancelamento (inclusive da nota cancelada no portal e registrada por **Conferir cancelamentos**). Segurança "Nenhuma" (sem cifra) só serve para servidor da rede local sem login: com usuário preenchido é recusada, porque a senha iria aberta pela rede.
-- **Certificados vencendo** (60 dias).
 - **Atualizações**: **Procurar atualizações** e **Atualizar agora**.
 - **Código-fonte**: endereço do código da versão instalada (licença AGPL-3.0).
 
 ## Atalhos
 
+A lista abre com **F1** em qualquer tela (fora de diálogo aberto) e pelo botão **Atalhos de teclado** em Configurações.
+
 | Atalho | Ação |
 | --- | --- |
+| `F1` | Lista de atalhos |
 | `Alt` + `1` … `9` | Ir para a tela, na ordem do menu |
 | `Ctrl` + `N` | Nova nota |
 | `Ctrl` + `Enter` | Na emissão, revisa; com a revisão aberta, emite; nos diálogos, salva |

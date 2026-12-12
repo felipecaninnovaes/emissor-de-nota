@@ -16,15 +16,6 @@ export async function carregarConfiguracoes() {
   await carregarDiagnostico();
   await carregarEmail();
   await carregarCertificadoEscritorio();
-  const venc = await invoke("certificados_vencendo", { dias: 60 });
-  $("#lista-vencimentos").innerHTML = venc.length
-    ? venc
-        .map(
-          (v) => `<tr><td>${esc(v.empresa)}</td><td>${esc(v.valido_ate)}</td>
-            <td class="num alerta">${v.dias < 0 ? "vencido" : v.dias + " dia(s)"}</td></tr>`,
-        )
-        .join("")
-    : `<tr><td class="vazio">Nenhum certificado vence nos próximos 60 dias.</td></tr>`;
 }
 
 /** Cartão do certificado do escritório (spec 0005): titular, documento, validade e quem o usa. */

@@ -38,6 +38,11 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (emDialogo) return;
+  if (ev.key === "F1" && !ev.ctrlKey && !ev.altKey && !ev.shiftKey) {
+    ev.preventDefault();
+    abrirAtalhos();
+    return;
+  }
   if (ev.altKey && !ev.ctrlKey && /^[1-9]$/.test(ev.key)) {
     const tela = TELAS[Number(ev.key) - 1];
     if (tela) {
@@ -67,6 +72,15 @@ document.addEventListener("keydown", (ev) => {
     if (!$("#revisao").hidden && !confirmar.disabled) confirmar.click();
     else $("#revisar").click();
   }
+});
+
+/** Diálogo com a lista de atalhos (F1 ou o botão em Configurações). */
+function abrirAtalhos() {
+  $("#dlg-atalhos").showModal();
+  $("#dlg-atalhos h2").focus();
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-abrir-atalhos]")) abrirAtalhos();
 });
 
 /** Mês escolhido numa tela, lembrado só até o fim do mês corrente (no mês seguinte volta ao padrão). */

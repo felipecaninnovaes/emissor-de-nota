@@ -490,19 +490,6 @@
             O mês de referência só entra no texto da nota (<code>{mes_ref}</code> e afins); a competência da nota é sempre a data da emissão.</p>
         </div>
         <div class="cartao">
-          <h2>Atalhos de teclado</h2>
-          <dl class="atalhos">
-            <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>9</kbd></dt><dd>Ir para a tela, na ordem do menu (Emitir nota é Alt+1)</dd>
-            <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt><dd>Nova nota: tela de emissão limpa, com o foco no tomador</dd>
-            <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Na emissão, revisa; com a revisão aberta, emite. Nos diálogos, salva</dd>
-            <dt><kbd>Enter</kbd></dt><dd>Nos diálogos, salva; no campo de CNPJ, consulta</dd>
-            <dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd>Busca do tomador (em Emitir nota e em Tomadores)</dd>
-            <dt><kbd>F5</kbd></dt><dd>Atualiza a lista da tela (sem fechar o sistema)</dd>
-            <dt><kbd>Esc</kbd></dt><dd>Fecha listas, menus e diálogos (pede confirmação se houver alteração)</dd>
-            <dt><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></dt><dd>Tamanho do texto</dd>
-          </dl>
-        </div>
-        <div class="cartao">
           <h2>Pasta das notas</h2>
           <p class="ajuda">Cada nota é gravada em XML e PDF em <code>&lt;pasta&gt;\&lt;EMPRESA - CNPJ&gt;\&lt;AAAA-MM&gt;\</code>.</p>
           <div class="com-botao linha-campo">
@@ -648,15 +635,12 @@
           </div>
         </div>
         <div class="cartao">
-          <h2>Certificados vencendo (60 dias)</h2>
-          <table><tbody id="lista-vencimentos"></tbody></table>
-        </div>
-        <div class="cartao">
           <h2>Atualizações</h2>
           <p class="ajuda">Versão instalada: <strong id="versao-app"></strong>. O sistema procura uma versão nova a cada abertura.</p>
           <p id="situacao-atualizacao" class="ajuda" role="status"></p>
           <div class="acoes">
             <button class="botao" id="procurar-atualizacao">Procurar atualizações</button>
+            <button type="button" class="botao" data-abrir-atalhos>Atalhos de teclado</button>
             <button class="botao primario" id="instalar-atualizacao" hidden>Atualizar agora</button>
           </div>
         </div>
@@ -1414,6 +1398,28 @@
         <thead><tr><th>Empresa</th><th>DPS</th><th>Ações</th></tr></thead>
         <tbody id="lista-pendentes"></tbody>
       </table>
+    </div>
+    <div class="acoes"><button class="botao primario" value="fechar">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-atalhos" aria-labelledby="titulo-dlg-atalhos">
+  <form method="dialog">
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-atalhos" tabindex="-1">Atalhos de teclado</h2>
+    </header>
+    <div class="dialogo-corpo">
+      <dl class="atalhos">
+        <dt><kbd>F1</kbd></dt><dd>Esta lista de atalhos</dd>
+        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>9</kbd></dt><dd>Ir para a tela, na ordem do menu (Emitir nota é Alt+1)</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt><dd>Nova nota: tela de emissão limpa, com o foco no tomador</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Na emissão, revisa; com a revisão aberta, emite. Nos diálogos, salva</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Nos diálogos, salva; no campo de CNPJ, consulta</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd>Busca do tomador (em Emitir nota e em Tomadores)</dd>
+        <dt><kbd>F5</kbd></dt><dd>Atualiza a lista da tela (sem fechar o sistema)</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Fecha listas, menus e diálogos (pede confirmação se houver alteração)</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></dt><dd>Tamanho do texto</dd>
+      </dl>
     </div>
     <div class="acoes"><button class="botao primario" value="fechar">Fechar</button></div>
   </form>
