@@ -4,6 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Configurações → Geral: mudar o tamanho do texto ou a densidade mostra uma confirmação, como os outros ajustes; em janela estreita com texto grande, as linhas com vários botões quebram em vez de rolar para o lado.
 - Configurações: o submenu mostra a situação de cada seção num selo: e-mail não configurado, backup sem pasta ou com problema na nuvem, certificado do escritório vencendo e versão nova disponível.
 - Configurações → Backup: testar e restaurar um backup, de arquivo ou da nuvem, passa a ser um diálogo em etapas (origem, backup, senha mestra e ação), aberto por **Restaurar ou testar um backup…**. Senha errada volta à etapa da senha, com o erro junto do campo, e a senha é apagada ao fechar.
 - Configurações: cada formulário (pasta das notas, pasta do backup, nuvem e e-mail) tem um **Salvar** só, habilitado quando algo mudou. Com alteração não salva, trocar de seção, de tela ou de empresa pergunta antes de descartar, e recarregar a tela com `F5` não apaga mais o que foi digitado.

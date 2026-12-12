@@ -126,10 +126,12 @@ function aplicarAparencia() {
   atualizarMenu(); // o limite do menu é em rem: muda com o tamanho do texto
 }
 
-async function salvarAparencia() {
+/** Aplica e grava; `confirmacao` (só nos seletores de Configurações, não no Ctrl +/−) vira o toast. */
+async function salvarAparencia(confirmacao) {
   aplicarAparencia();
   try {
     await invoke("salvar_aparencia", { aparencia });
+    if (confirmacao) toast(confirmacao);
   } catch (e) {
     toast(String(e), true);
   }
@@ -166,10 +168,10 @@ document.addEventListener(
 
 $("#ap-zoom").addEventListener("change", (ev) => {
   aparencia.zoom = ev.target.value;
-  salvarAparencia();
+  salvarAparencia("Tamanho do texto salvo.");
 });
 
 $("#ap-densidade").addEventListener("change", (ev) => {
   aparencia.densidade = ev.target.value;
-  salvarAparencia();
+  salvarAparencia("Densidade salva.");
 });
