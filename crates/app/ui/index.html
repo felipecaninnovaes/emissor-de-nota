@@ -591,29 +591,6 @@
                 <p class="ajuda" id="ultimo-backup"></p>
               </div>
               <div class="cartao">
-                <h3>Testar ou restaurar um backup</h3>
-                <p class="ajuda">Teste um backup sem mexer no banco em uso, ou restaure-o no lugar dos dados atuais.</p>
-                <details class="como-funciona">
-                  <summary>Como funciona</summary>
-                  <p class="ajuda"><strong>Restaurar backup</strong> troca os dados em uso pelos do backup e reinicia o sistema; o banco atual
-                    fica guardado na pasta de dados do aplicativo. <strong>Testar restauração</strong> só gera um banco novo no
-                    destino informado e confere a integridade, sem mexer no banco em uso.</p>
-                </details>
-                <div class="com-botao linha-campo">
-                  <input id="restaurar-arquivo" aria-label="Arquivo de backup (.nfbk)" placeholder="Arquivo de backup (.nfbk)">
-                  <button class="botao" id="escolher-restaurar-arquivo">Escolher arquivo…</button>
-                </div>
-                <div class="com-botao linha-campo">
-                  <input id="restaurar-destino" aria-label="Banco a gerar" placeholder="Arquivo do banco a gerar (novo)">
-                  <button class="botao" id="escolher-restaurar-destino">Escolher destino…</button>
-                </div>
-                <div class="com-botao linha-campo">
-                  <input id="restaurar-senha" type="password" aria-label="Senha mestra" placeholder="Senha mestra" autocomplete="off">
-                  <button class="botao" id="restaurar-backup">Testar restauração</button>
-                  <button class="botao perigo" id="restaurar-agora">Restaurar backup…</button>
-                </div>
-              </div>
-              <div class="cartao">
                 <h3>Backup na nuvem</h3>
                 <p class="ajuda">Serviço contratado à parte: o backup vai cifrado para o servidor informado pelo suporte.</p>
                 <details class="como-funciona">
@@ -636,12 +613,18 @@
                 <div class="aviso atencao" id="nuvem-inativa" role="status" hidden>Assinatura inativa: novos backups não são enviados;
                   os anteriores continuam disponíveis para restaurar.</div>
                 <p class="ajuda" id="nuvem-situacao"></p>
-                <div class="com-botao linha-campo">
-                  <input id="nuvem-senha" type="password" aria-label="Senha mestra do backup da nuvem"
-                    placeholder="Senha mestra (para restaurar)" autocomplete="off">
-                  <button class="botao" id="listar-nuvem">Atualizar lista</button>
-                </div>
-                <table><tbody id="lista-nuvem"></tbody></table>
+              </div>
+              <div class="cartao">
+                <h3>Restaurar ou testar</h3>
+                <p class="ajuda">Teste um backup sem mexer no banco em uso, ou restaure-o no lugar dos dados atuais.</p>
+                <details class="como-funciona">
+                  <summary>Como funciona</summary>
+                  <p class="ajuda">O backup pode vir de um arquivo <code>.nfbk</code> ou da nuvem, e abre com a senha mestra dele.
+                    <strong>Testar</strong> (só para arquivo) gera um banco novo no destino escolhido e confere a integridade, sem mexer
+                    no banco em uso. <strong>Restaurar e reiniciar</strong> troca os dados em uso pelos do backup e reinicia o sistema;
+                    o banco atual fica guardado na pasta de dados do aplicativo.</p>
+                </details>
+                <div class="acoes inicio"><button type="button" class="botao" id="abrir-restaurar">Restaurar ou testar um backup…</button></div>
               </div>
             </div>
             <div data-secao-painel="certificados" hidden>
@@ -1505,6 +1488,64 @@
       </dl>
     </div>
     <div class="acoes"><button class="botao primario" value="fechar">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-restaurar" class="estreito" aria-labelledby="titulo-dlg-restaurar">
+  <form method="dialog" id="form-restaurar" novalidate>
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-restaurar">Restaurar ou testar um backup</h2>
+      <p class="ajuda" id="restaurar-passo" aria-live="polite"></p>
+    </header>
+    <div class="dialogo-corpo">
+      <fieldset data-etapa="1">
+        <legend>De onde vem o backup</legend>
+        <label class="linha-check"><input type="radio" name="origem" value="arquivo" checked> Arquivo de backup (.nfbk)</label>
+        <label class="linha-check"><input type="radio" name="origem" value="nuvem"> Backup na nuvem</label>
+        <p class="ajuda" id="restaurar-sem-nuvem" hidden>Para usar a nuvem, salve antes o endereço e o token em Backup na nuvem.</p>
+      </fieldset>
+      <fieldset data-etapa="2" hidden>
+        <legend>Qual backup</legend>
+        <div class="grade" data-origem="arquivo">
+          <div class="c12"><label for="restaurar-arquivo">Arquivo de backup (.nfbk)</label>
+            <div class="com-botao"><input id="restaurar-arquivo" autocomplete="off">
+              <button type="button" class="botao" id="escolher-restaurar-arquivo">Escolher arquivo…</button></div></div>
+        </div>
+        <div class="grade" data-origem="nuvem" hidden>
+          <div class="c12">
+            <p class="ajuda" id="restaurar-nuvem-situacao" aria-live="polite"></p>
+            <table>
+              <caption class="sr">Backups guardados no servidor</caption>
+              <thead><tr><th scope="col"><span class="sr">Escolher</span></th><th scope="col">Data</th><th scope="col">Nome</th><th scope="col" class="num">Tamanho</th></tr></thead>
+              <tbody id="lista-nuvem"></tbody>
+            </table>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset data-etapa="3" hidden>
+        <legend>Senha mestra do backup</legend>
+        <div class="grade">
+          <div class="c12"><label for="restaurar-senha">Senha mestra</label>
+            <input id="restaurar-senha" type="password" autocomplete="off">
+            <p class="ajuda">A senha mestra de quando o backup foi feito.</p></div>
+        </div>
+      </fieldset>
+      <fieldset data-etapa="4" hidden>
+        <legend>O que fazer</legend>
+        <p class="ajuda" data-origem="arquivo"><strong>Testar</strong> gera um banco novo, no arquivo que você escolher, e confere a
+          integridade, sem mexer no banco em uso.</p>
+        <p class="ajuda"><strong>Restaurar e reiniciar</strong> troca os dados em uso pelos do backup e reinicia o sistema; o banco
+          atual fica guardado na pasta de dados do aplicativo.</p>
+      </fieldset>
+      <div id="erro-restaurar" class="aviso erro" role="alert" hidden></div>
+    </div>
+    <div class="acoes">
+      <button class="botao" value="fechar" formnovalidate>Fechar</button>
+      <button type="button" class="botao" id="restaurar-voltar">Voltar</button>
+      <button class="botao primario" value="salvar" id="restaurar-continuar">Continuar</button>
+      <button type="button" class="botao" id="restaurar-testar">Testar</button>
+      <button type="button" class="botao primario perigo" id="restaurar-agora">Restaurar e reiniciar</button>
+    </div>
   </form>
 </dialog>
 

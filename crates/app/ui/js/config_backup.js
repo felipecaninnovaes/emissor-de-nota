@@ -1,7 +1,7 @@
 // Configurações → Backup: pasta do backup local, backup na nuvem e restauração.
 
-import { $, chamar, esc, invoke, toast } from "./util.js";
-import { confirmar, limparErro, mostrarErros } from "./formularios.js";
+import { $, $$, chamar, esc, invoke, mostrarErro, toast } from "./util.js";
+import { confirmar, limparErro, limparErros, mostrarErros } from "./formularios.js";
 import { rastrear } from "./alteracoes.js";
 
 /** Alteração não salva na pasta do backup. */
@@ -52,86 +52,10 @@ $("#fazer-backup").addEventListener("click", async () => {
   }
 });
 
-// Arquivo do backup e banco a gerar: o seletor só preenche o campo; quem confere é `restaurar_backup`.
-$("#escolher-restaurar-arquivo").addEventListener("click", async () => {
-  const campo = $("#restaurar-arquivo");
-  try {
-    const arquivo = await invoke("escolher_arquivo", {
-      titulo: "Escolher backup",
-      filtro: "Backup do emissor",
-      extensoes: ["nfbk"],
-      inicial: campo.value || $("#pasta-backup").value,
-    });
-    if (arquivo) campo.value = arquivo;
-  } catch (e) {
-    toast(String(e), true);
-  }
-});
-
-$("#escolher-restaurar-destino").addEventListener("click", async () => {
-  const campo = $("#restaurar-destino");
-  try {
-    const destino = await invoke("salvar_arquivo", {
-      titulo: "Banco a gerar",
-      filtro: "Banco do emissor",
-      extensoes: ["db"],
-      inicial: campo.value || $("#restaurar-arquivo").value || $("#pasta-backup").value,
-      nome: "emissor-restaurado.db",
-    });
-    if (destino) campo.value = destino;
-  } catch (e) {
-    toast(String(e), true);
-  }
-});
-
-$("#restaurar-backup").addEventListener("click", async () => {
-  const botao = $("#restaurar-backup");
-  botao.disabled = true;
-  try {
-    await chamar("restaurar_backup", {
-      arquivo: $("#restaurar-arquivo").value,
-      senha: $("#restaurar-senha").value,
-      destino: $("#restaurar-destino").value,
-    });
-    $("#restaurar-senha").value = "";
-    toast("Backup aberto e íntegro. O banco foi gerado no destino informado.");
-  } catch (e) {
-    toast(String(e), true);
-  } finally {
-    botao.disabled = false;
-  }
-});
-
-// Restauração de verdade: o banco do backup entra no lugar do atual (guardado ao lado) e o sistema reinicia.
-$("#restaurar-agora").addEventListener("click", async () => {
-  const arquivo = $("#restaurar-arquivo");
-  const senha = $("#restaurar-senha");
-  limparErro(arquivo);
-  limparErro(senha);
-  const erros = [];
-  if (!arquivo.value.trim()) erros.push({ el: arquivo, msg: "Escolha o arquivo de backup (.nfbk)." });
-  if (!senha.value) erros.push({ el: senha, msg: "Informe a senha mestra do backup." });
-  if (erros.length) return mostrarErros(erros);
-  const pergunta =
-    "Restaurar este backup no lugar dos dados atuais?\n\n" +
-    "O sistema reinicia e passa a usar o banco do backup: notas e cadastros feitos depois dele não estarão no sistema. " +
-    "O banco atual fica guardado na pasta de dados do aplicativo.\n\n" +
-    "Ao abrir de novo, use a senha mestra do backup e confira a numeração de cada empresa na Sefin antes de emitir.";
-  if (!(await confirmar(pergunta, { ok: "Restaurar e reiniciar" }))) return;
-  const botao = $("#restaurar-agora");
-  botao.disabled = true;
-  botao.textContent = "Restaurando...";
-  try {
-    await chamar("restaurar_e_reiniciar", { arquivo: arquivo.value, senha: senha.value });
-  } catch (e) {
-    toast(String(e), true);
-    botao.disabled = false;
-    botao.textContent = "Restaurar backup…";
-  }
-});
-
-// Backup na nuvem: endereço e token (cifrado no cofre), situação da assinatura e backups guardados no servidor.
+// Backup na nuvem: endereço e token (cifrado no cofre) e situação da assinatura.
 let nuvemUltimo = null;
+/** Endereço e token salvos: só assim o diálogo de restauração oferece a nuvem. */
+let nuvemConfigurada = false;
 
 /** Alteração não salva no endereço ou no token da nuvem. */
 const rastreioNuvem = rastrear({
@@ -151,12 +75,11 @@ export async function carregarNuvem() {
     rastreioNuvem.marcarSalvo();
   }
   nuvemUltimo = n.ultimo;
+  nuvemConfigurada = !!(n.endereco && n.tem_token);
   mostrarSituacaoNuvem(null);
-  if (n.endereco && n.tem_token) {
+  if (nuvemConfigurada) {
     // Sem esperar: o servidor pode estar lento ou fora do ar, e a tela não fica presa.
     atualizarNuvem().catch((e) => mostrarSituacaoNuvem(null, String(e)));
-  } else {
-    $("#lista-nuvem").innerHTML = "";
   }
 }
 
@@ -172,25 +95,7 @@ function mostrarSituacaoNuvem(situacao, erro) {
 async function atualizarNuvem() {
   const situacao = await invoke("testar_nuvem");
   mostrarSituacaoNuvem(situacao);
-  await listarNuvem();
   return situacao;
-}
-
-function tamanhoLegivel(bytes) {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
-}
-
-async function listarNuvem() {
-  const lista = await invoke("listar_backups_nuvem");
-  $("#lista-nuvem").innerHTML = lista.length
-    ? lista
-        .map(
-          (b) => `<tr><td>${esc(new Date(b.criado_em).toLocaleString("pt-BR"))}</td><td><code>${esc(b.nome)}</code></td>
-            <td class="num">${tamanhoLegivel(b.tamanho)}</td>
-            <td><button class="botao pequeno perigo" data-restaurar-nuvem="${b.id}">Restaurar…</button></td></tr>`,
-        )
-        .join("")
-    : `<tr><td class="vazio">Nenhum backup no servidor.</td></tr>`;
 }
 
 /** Grava endereço e token (token vazio mantém o guardado); erro de validação fica junto do campo. */
@@ -254,35 +159,208 @@ $("#enviar-nuvem").addEventListener("click", async () => {
   }
 });
 
-$("#listar-nuvem").addEventListener("click", async () => {
+// ---------------------------------------------------------------- restaurar ou testar (diálogo em etapas)
+// (1) origem, (2) arquivo ou backup da nuvem, (3) senha mestra, (4) ação. Os comandos e as
+// confirmações são os de antes; a senha é apagada ao fechar o diálogo.
+
+const dlgRestaurar = $("#dlg-restaurar");
+const formRestaurar = $("#form-restaurar");
+const ETAPAS = 4;
+let etapa = 1;
+
+const origem = () => $('[name="origem"]:checked', formRestaurar).value;
+const backupNuvemEscolhido = () => $('[name="backup-nuvem"]:checked', formRestaurar);
+
+function mostrarEtapa(n) {
+  etapa = n;
+  $("#erro-restaurar").hidden = true;
+  for (const f of $$("[data-etapa]", formRestaurar)) f.hidden = Number(f.dataset.etapa) !== n;
+  for (const el of $$("[data-origem]", formRestaurar)) el.hidden = el.dataset.origem !== origem();
+  $("#restaurar-passo").textContent = `Etapa ${n} de ${ETAPAS}`;
+  $("#restaurar-voltar").hidden = n === 1;
+  $("#restaurar-continuar").hidden = n === ETAPAS;
+  $("#restaurar-testar").hidden = n !== ETAPAS || origem() !== "arquivo";
+  $("#restaurar-agora").hidden = n !== ETAPAS;
+  const foco = {
+    1: () => $('[name="origem"]:checked', formRestaurar),
+    2: () => (origem() === "arquivo" ? $("#restaurar-arquivo") : (backupNuvemEscolhido() ?? $('[name="backup-nuvem"]', formRestaurar))),
+    3: () => $("#restaurar-senha"),
+    4: () => (origem() === "arquivo" ? $("#restaurar-testar") : $("#restaurar-agora")),
+  }[n]();
+  foco?.focus();
+}
+
+function tamanhoLegivel(bytes) {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+}
+
+/** Lista do servidor para escolher um backup; falha fica na própria etapa. */
+async function listarNuvem() {
+  const corpo = $("#lista-nuvem");
+  const situacao = $("#restaurar-nuvem-situacao");
+  corpo.innerHTML = "";
+  situacao.textContent = "Consultando o servidor...";
   try {
-    await atualizarNuvem();
+    const lista = await invoke("listar_backups_nuvem");
+    situacao.textContent = lista.length ? "" : "Nenhum backup no servidor.";
+    corpo.innerHTML = lista
+      .map(
+        (b) => `<tr><td><input type="radio" name="backup-nuvem" value="${b.id}" id="backup-nuvem-${b.id}"
+            aria-label="${esc(b.nome)}"></td>
+          <td><label for="backup-nuvem-${b.id}">${esc(new Date(b.criado_em).toLocaleString("pt-BR"))}</label></td>
+          <td><code>${esc(b.nome)}</code></td><td class="num">${tamanhoLegivel(b.tamanho)}</td></tr>`,
+      )
+      .join("");
   } catch (e) {
-    mostrarSituacaoNuvem(null, String(e));
+    situacao.textContent = `Não foi possível listar os backups do servidor: ${e}`;
+  }
+}
+
+// clicar na linha escolhe o backup
+$("#lista-nuvem").addEventListener("click", (ev) => {
+  const radio = ev.target.closest("tr")?.querySelector('[name="backup-nuvem"]');
+  if (radio && ev.target !== radio) radio.checked = true;
+});
+
+$("#abrir-restaurar").addEventListener("click", () => {
+  const nuvem = $('[name="origem"][value="nuvem"]', formRestaurar);
+  nuvem.disabled = !nuvemConfigurada;
+  $("#restaurar-sem-nuvem").hidden = nuvemConfigurada;
+  if (!nuvemConfigurada) $('[name="origem"][value="arquivo"]', formRestaurar).checked = true;
+  limparErros(formRestaurar);
+  dlgRestaurar.showModal();
+  mostrarEtapa(1);
+});
+
+// Ao fechar (Fechar, Esc ou depois de restaurar), a senha não fica na tela.
+dlgRestaurar.addEventListener("close", () => {
+  $("#restaurar-senha").value = "";
+  limparErros(formRestaurar);
+});
+
+$("#restaurar-voltar").addEventListener("click", () => mostrarEtapa(etapa - 1));
+
+/** Confere a etapa atual; devolve false e marca o erro junto do campo se falta algo. */
+function etapaOk() {
+  limparErros(formRestaurar);
+  let erro = null;
+  if (etapa === 2 && origem() === "arquivo" && !$("#restaurar-arquivo").value.trim()) {
+    erro = { el: $("#restaurar-arquivo"), msg: "Escolha o arquivo de backup (.nfbk)." };
+  } else if (etapa === 2 && origem() === "nuvem" && !backupNuvemEscolhido()) {
+    const primeiro = $('[name="backup-nuvem"]', formRestaurar);
+    if (!primeiro) {
+      mostrarErro($("#erro-restaurar"), "Não há backup da nuvem para escolher.");
+      return false;
+    }
+    erro = { el: primeiro, msg: "Escolha um backup da lista." };
+  } else if (etapa === 3 && !$("#restaurar-senha").value) {
+    erro = { el: $("#restaurar-senha"), msg: "Informe a senha mestra do backup." };
+  }
+  if (erro) mostrarErros([erro]);
+  return !erro;
+}
+
+// Continuar (também o Enter, pelo envio do formulário); "Fechar" fecha.
+formRestaurar.addEventListener("submit", async (ev) => {
+  if (ev.submitter?.value !== "salvar") return;
+  ev.preventDefault();
+  if (etapa >= ETAPAS || !etapaOk()) return;
+  if (etapa === 1 && origem() === "nuvem") {
+    mostrarEtapa(2);
+    await listarNuvem();
+    if (etapa === 2) mostrarEtapa(2); // foco no primeiro backup da lista, se houver
+    return;
+  }
+  mostrarEtapa(etapa + 1);
+});
+
+// O seletor só preenche o campo; quem confere é o comando.
+$("#escolher-restaurar-arquivo").addEventListener("click", async () => {
+  const campo = $("#restaurar-arquivo");
+  try {
+    const arquivo = await invoke("escolher_arquivo", {
+      titulo: "Escolher backup",
+      filtro: "Backup do emissor",
+      extensoes: ["nfbk"],
+      inicial: campo.value || $("#pasta-backup").value,
+    });
+    if (arquivo) {
+      campo.value = arquivo;
+      limparErro(campo);
+    }
+  } catch (e) {
     toast(String(e), true);
   }
 });
 
-// Restaurar da nuvem: baixa, confere e troca o banco como "Restaurar backup…" (o sistema reinicia).
-$("#lista-nuvem").addEventListener("click", async (ev) => {
-  const botao = ev.target.closest("[data-restaurar-nuvem]");
-  if (!botao) return;
-  const senha = $("#nuvem-senha");
-  limparErro(senha);
-  if (!senha.value) return mostrarErros([{ el: senha, msg: "Informe a senha mestra do backup." }]);
-  const pergunta =
-    "Restaurar este backup da nuvem no lugar dos dados atuais?\n\n" +
-    "O sistema baixa o backup, reinicia e passa a usar o banco dele: notas e cadastros feitos depois dele não estarão no sistema. " +
-    "O banco atual fica guardado na pasta de dados do aplicativo.\n\n" +
-    "Ao abrir de novo, use a senha mestra do backup e confira a numeração de cada empresa na Sefin antes de emitir.";
+/** Erro do comando: senha errada volta à etapa da senha, com o erro junto do campo; o resto fica no diálogo. */
+function mostrarErroRestauracao(e) {
+  const msg = String(e);
+  if (/senha/i.test(msg)) {
+    mostrarEtapa(3);
+    mostrarErros([{ el: $("#restaurar-senha"), msg }]);
+  } else {
+    mostrarErro($("#erro-restaurar"), msg);
+  }
+}
+
+// Testar: gera o banco num arquivo novo e confere a integridade, sem mexer no banco em uso.
+$("#restaurar-testar").addEventListener("click", async () => {
+  const botao = $("#restaurar-testar");
+  const arquivo = $("#restaurar-arquivo").value;
+  let destino;
+  try {
+    destino = await invoke("salvar_arquivo", {
+      titulo: "Banco a gerar",
+      filtro: "Banco do emissor",
+      extensoes: ["db"],
+      inicial: arquivo || $("#pasta-backup").value,
+      nome: "emissor-restaurado.db",
+    });
+  } catch (e) {
+    return mostrarErroRestauracao(e);
+  }
+  if (!destino) return; // seletor cancelado: nada muda
+  botao.disabled = true;
+  botao.textContent = "Testando...";
+  $("#erro-restaurar").hidden = true;
+  try {
+    await chamar("restaurar_backup", { arquivo, senha: $("#restaurar-senha").value, destino });
+    toast("Backup aberto e íntegro. O banco foi gerado no destino informado.");
+  } catch (e) {
+    mostrarErroRestauracao(e);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Testar";
+  }
+});
+
+// Restauração de verdade: o banco do backup entra no lugar do atual (guardado ao lado) e o sistema reinicia.
+$("#restaurar-agora").addEventListener("click", async () => {
+  const daNuvem = origem() === "nuvem";
+  const pergunta = daNuvem
+    ? "Restaurar este backup da nuvem no lugar dos dados atuais?\n\n" +
+      "O sistema baixa o backup, reinicia e passa a usar o banco dele: notas e cadastros feitos depois dele não estarão no sistema. " +
+      "O banco atual fica guardado na pasta de dados do aplicativo.\n\n" +
+      "Ao abrir de novo, use a senha mestra do backup e confira a numeração de cada empresa na Sefin antes de emitir."
+    : "Restaurar este backup no lugar dos dados atuais?\n\n" +
+      "O sistema reinicia e passa a usar o banco do backup: notas e cadastros feitos depois dele não estarão no sistema. " +
+      "O banco atual fica guardado na pasta de dados do aplicativo.\n\n" +
+      "Ao abrir de novo, use a senha mestra do backup e confira a numeração de cada empresa na Sefin antes de emitir.";
   if (!(await confirmar(pergunta, { ok: "Restaurar e reiniciar" }))) return;
+  const botao = $("#restaurar-agora");
   botao.disabled = true;
   botao.textContent = "Restaurando...";
+  $("#erro-restaurar").hidden = true;
   try {
-    await chamar("restaurar_da_nuvem", { id: Number(botao.dataset.restaurarNuvem), senha: senha.value });
+    const senha = $("#restaurar-senha").value;
+    if (daNuvem) await chamar("restaurar_da_nuvem", { id: Number(backupNuvemEscolhido().value), senha });
+    else await chamar("restaurar_e_reiniciar", { arquivo: $("#restaurar-arquivo").value, senha });
   } catch (e) {
-    toast(String(e), true);
+    mostrarErroRestauracao(e);
+  } finally {
+    // depois de restaurar o sistema reinicia; só chega aqui com erro ou antes de reiniciar
     botao.disabled = false;
-    botao.textContent = "Restaurar…";
+    botao.textContent = "Restaurar e reiniciar";
   }
 });

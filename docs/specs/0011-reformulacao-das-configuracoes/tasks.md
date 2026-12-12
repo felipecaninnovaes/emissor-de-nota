@@ -63,7 +63,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA7, CA8, CA9, CA10; casos de borda "Enviar teste/Testar conexão com alteração", "Salvar falha" e "Troca da pasta das notas com arquivos" (cancelar mantém a alteração).
   - Verificar: `just check` e o roteiro CA7–CA10.
 
-- [ ] **T6** — Restaurar ou testar um backup num diálogo em etapas
+- [x] **T6** — Restaurar ou testar um backup num diálogo em etapas
   - Requisitos: R10
   - Arquivos:
     - `crates/app/ui/index.html` (`dlg-restaurar`; saem de Backup os campos de restauração, `#nuvem-senha` e `#lista-nuvem`; botão "Restaurar ou testar um backup…");

@@ -4,6 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Configurações → Backup: testar e restaurar um backup, de arquivo ou da nuvem, passa a ser um diálogo em etapas (origem, backup, senha mestra e ação), aberto por **Restaurar ou testar um backup…**. Senha errada volta à etapa da senha, com o erro junto do campo, e a senha é apagada ao fechar.
 - Configurações: cada formulário (pasta das notas, pasta do backup, nuvem e e-mail) tem um **Salvar** só, habilitado quando algo mudou. Com alteração não salva, trocar de seção, de tela ou de empresa pergunta antes de descartar, e recarregar a tela com `F5` não apaga mais o que foi digitado.
 - Configurações: cada bloco mostra uma frase de ajuda, com a explicação completa em **Como funciona**. Os modelos de e-mail ficam em duas abas, **Nota emitida** e **Nota cancelada**; ao salvar, um erro na aba escondida abre a aba e aparece junto do campo. Em Sobre, o diagnóstico fica recolhido: **Copiar diagnóstico** copia sem mostrar, e **Ver diagnóstico** abre o texto.
 - Configurações: a tela passa a ter um submenu com as seções Geral, E-mail, Backup, Certificados, Avançado e Sobre, uma por vez, e abre na última seção usada. O aviso **Backup desligado** leva direto a Backup, e as dicas de e-mail em Notas emitidas e no cancelamento levam a Configurações > E-mail. Em janela estreita, o submenu fica acima do conteúdo.
