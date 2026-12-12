@@ -10,7 +10,8 @@ import { carregarTomadores } from "./tomadores.js";
 import { carregarImoveis } from "./imoveis.js";
 import { carregarServicos } from "./servicos.js";
 import { renderizarEmpresas } from "./empresas.js";
-import { carregarConfiguracoes, mostrarSecao } from "./configuracoes.js";
+import { carregarConfiguracoes, mostrarSecao, secaoAtual } from "./configuracoes.js";
+import { liberarSaida } from "./alteracoes.js";
 
 /**
  * Mostra uma tela; `focar` leva o foco ao título dela (troca feita pelo operador no menu).
@@ -45,7 +46,22 @@ export function irPara(destino, focar = false) {
   carregar?.().catch((e) => toast(String(e), true));
 }
 
-for (const b of $$("nav button[data-tela]")) b.addEventListener("click", () => irPara(b.dataset.tela, true));
+const telaVisivel = () => $$("section[data-tela]").find((s) => !s.hidden)?.dataset.tela;
+
+/**
+ * `irPara` pedido pelo operador (menu, atalho, link): saindo de Configurações (ou trocando de seção)
+ * com alteração não salva, pergunta antes. Devolve se foi. Recargas (F5, troca de empresa) chamam
+ * `irPara` direto, e a tela não sobrescreve o que foi digitado.
+ */
+export async function irParaSeLiberado(destino, focar = false) {
+  const [tela, secao] = destino.split("/");
+  const naMesmaSecao = tela === "configuracoes" && (!secao || secao === secaoAtual());
+  if (telaVisivel() === "configuracoes" && !naMesmaSecao && !(await liberarSaida())) return false;
+  irPara(destino, focar);
+  return true;
+}
+
+for (const b of $$("nav button[data-tela]")) b.addEventListener("click", () => irParaSeLiberado(b.dataset.tela, true));
 
 // ---------------------------------------------------------------- menu lateral recolhível
 
@@ -106,7 +122,12 @@ export function gravarPreferencia(chave, valor) {
   }
 }
 
-$("#empresa-atual").addEventListener("change", (ev) => {
+$("#empresa-atual").addEventListener("change", async (ev) => {
+  // Em Configurações com alteração não salva, pergunta; ao continuar editando, a empresa não muda.
+  if (telaVisivel() === "configuracoes" && !(await liberarSaida())) {
+    ev.target.value = String(estado.empresa?.id ?? "");
+    return;
+  }
   const e = estado.empresas.find((x) => x.id === Number(ev.target.value)) ?? null;
   trocarEmpresa(e).catch((err) => toast(String(err), true));
 });

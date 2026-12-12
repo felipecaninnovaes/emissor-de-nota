@@ -2,12 +2,24 @@
 
 import { $, $$, chamar, invoke, toast, vazio } from "./util.js";
 import { lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
+import { rastrear } from "./alteracoes.js";
 
+/** Alteração não salva no formulário de e-mail (o campo do teste não conta: não é gravado). */
+export const rastreioEmail = rastrear({
+  bloco: $("#form-email"),
+  ler: () => lerForm($("#form-email")),
+  botao: $("#salvar-email"),
+  recarregar: () => carregarEmail(),
+});
+
+/** Preenche o formulário com o que está salvo; com alteração não salva, deixa como está. */
 export async function carregarEmail() {
   const { config, tem_senha } = await invoke("obter_email");
+  if (rastreioEmail.mudou()) return;
   const form = $("#form-email");
   preencherForm(form, { ...config, senha: "", usuario: config.usuario ?? "", nome_remetente: config.nome_remetente ?? "" });
   $("[data-senha-guardada]", form).hidden = !tem_senha;
+  rastreioEmail.marcarSalvo();
 }
 
 $("#form-email").addEventListener("submit", (ev) => ev.preventDefault());
@@ -97,6 +109,7 @@ $("#salvar-email").addEventListener("click", async () => {
   if (!emailConfigOk()) return;
   try {
     await chamar("salvar_email", lerConfigEmail());
+    rastreioEmail.liberar();
     toast("Configuração de e-mail salva.");
     await carregarEmail();
   } catch (e) {
@@ -113,6 +126,7 @@ $("#testar-email").addEventListener("click", async () => {
   try {
     // Salva antes, para testar exatamente o que está na tela.
     await chamar("salvar_email", lerConfigEmail());
+    rastreioEmail.liberar();
     await chamar("testar_email", { para });
     toast(`Teste enviado para ${para}. Confira a caixa de entrada (e o spam).`);
     await carregarEmail();

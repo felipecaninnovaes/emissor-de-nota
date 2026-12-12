@@ -515,7 +515,7 @@
                 <div class="com-botao linha-campo">
                   <input id="pasta-saida" aria-label="Pasta das notas">
                   <button class="botao" id="escolher-pasta-saida" data-escolher="#pasta-saida">Escolher pasta…</button>
-                  <button class="botao" id="salvar-pasta">Salvar</button>
+                  <button class="botao" id="salvar-pasta" disabled>Salvar</button>
                   <button class="botao" id="abrir-pasta">Abrir</button>
                 </div>
               </div>
@@ -568,7 +568,7 @@
                         também <code>{motivo}</code> e <code>{justificativa}</code> do cancelamento.</p></div>
                   </div>
                 </div>
-                <div class="acoes"><button type="button" class="botao primario" id="salvar-email">Salvar</button></div>
+                <div class="acoes"><button type="button" class="botao primario" id="salvar-email" disabled>Salvar</button></div>
               </form>
             </div>
             <div data-secao-painel="backup" hidden>
@@ -585,7 +585,7 @@
                 <div class="com-botao linha-campo">
                   <input id="pasta-backup" aria-label="Pasta do backup">
                   <button class="botao" id="escolher-pasta-backup" data-escolher="#pasta-backup">Escolher pasta…</button>
-                  <button class="botao" id="salvar-pasta-backup">Salvar</button>
+                  <button class="botao" id="salvar-pasta-backup" disabled>Salvar</button>
                   <button class="botao" id="fazer-backup">Fazer backup agora</button>
                 </div>
                 <p class="ajuda" id="ultimo-backup"></p>
@@ -629,7 +629,7 @@
                     <p class="ajuda" data-token-guardado hidden>Token já configurado (cifrado). Deixe em branco para manter.</p></div>
                 </div>
                 <div class="com-botao linha-campo">
-                  <button class="botao" id="salvar-nuvem">Salvar</button>
+                  <button class="botao" id="salvar-nuvem" disabled>Salvar</button>
                   <button class="botao" id="testar-nuvem">Testar conexão</button>
                   <button class="botao" id="enviar-nuvem">Enviar agora</button>
                 </div>

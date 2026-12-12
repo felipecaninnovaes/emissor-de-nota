@@ -2,10 +2,23 @@
 
 import { $, chamar, esc, invoke, toast } from "./util.js";
 import { confirmar, limparErro, mostrarErros } from "./formularios.js";
+import { rastrear } from "./alteracoes.js";
 
+/** Alteração não salva na pasta do backup. */
+const rastreioBackup = rastrear({
+  bloco: $("#pasta-backup").closest(".cartao"),
+  ler: () => $("#pasta-backup").value,
+  botao: $("#salvar-pasta-backup"),
+  recarregar: () => carregarBackup(),
+});
+
+/** Situação do backup local; com a pasta alterada e não salva, o campo fica como está. */
 export async function carregarBackup() {
   const b = await invoke("obter_backup");
-  $("#pasta-backup").value = b.pasta;
+  if (!rastreioBackup.mudou()) {
+    $("#pasta-backup").value = b.pasta;
+    rastreioBackup.marcarSalvo();
+  }
   $("#ultimo-backup").textContent = b.ultimo
     ? `Último backup: ${new Date(b.ultimo).toLocaleString("pt-BR")}.`
     : b.pasta
@@ -16,6 +29,7 @@ export async function carregarBackup() {
 $("#salvar-pasta-backup").addEventListener("click", async () => {
   try {
     await chamar("definir_pasta_backup", { pasta: $("#pasta-backup").value });
+    rastreioBackup.liberar();
     toast("Pasta do backup salva.");
     if ($("#pasta-backup").value.trim()) $("#aviso-backup")?.remove();
     await carregarBackup();
@@ -119,11 +133,23 @@ $("#restaurar-agora").addEventListener("click", async () => {
 // Backup na nuvem: endereço e token (cifrado no cofre), situação da assinatura e backups guardados no servidor.
 let nuvemUltimo = null;
 
+/** Alteração não salva no endereço ou no token da nuvem. */
+const rastreioNuvem = rastrear({
+  bloco: $("#form-nuvem"),
+  ler: () => [$("#nuvem-endereco").value, $("#nuvem-token").value],
+  botao: $("#salvar-nuvem"),
+  recarregar: () => carregarNuvem(),
+});
+
+/** Endereço e situação da nuvem; com endereço ou token alterado e não salvo, os campos ficam como estão. */
 export async function carregarNuvem() {
   const n = await invoke("obter_nuvem");
-  $("#nuvem-endereco").value = n.endereco;
-  $("#nuvem-token").value = "";
-  $("[data-token-guardado]").hidden = !n.tem_token;
+  if (!rastreioNuvem.mudou()) {
+    $("#nuvem-endereco").value = n.endereco;
+    $("#nuvem-token").value = "";
+    $("[data-token-guardado]").hidden = !n.tem_token;
+    rastreioNuvem.marcarSalvo();
+  }
   nuvemUltimo = n.ultimo;
   mostrarSituacaoNuvem(null);
   if (n.endereco && n.tem_token) {
@@ -182,6 +208,7 @@ async function salvarNuvem() {
   }
   try {
     await chamar("salvar_nuvem", { endereco: endereco.value, token: token.value });
+    rastreioNuvem.liberar();
   } catch (e) {
     mostrarErros([{ el: endereco, msg: String(e) }]);
     return false;

@@ -7,6 +7,7 @@ import { aparencia } from "./preferencias.js";
 import { gravarPreferencia, lerPreferencia } from "./navegacao.js";
 import { importarCertificado } from "./empresas.js";
 import { carregarEmail } from "./config_email.js";
+import { liberarSaida, rastrear } from "./alteracoes.js";
 import { carregarBackup, carregarNuvem } from "./config_backup.js";
 
 // ---------------------------------------------------------------- seções e submenu
@@ -34,7 +35,16 @@ export function mostrarSecao(secao, focar = false) {
   if (focar) $(`[data-secao-painel="${secao}"] .titulo-secao`).focus();
 }
 
-for (const b of $$(".config-menu [data-secao]")) b.addEventListener("click", () => mostrarSecao(b.dataset.secao, true));
+/** Seção visível de Configurações. */
+export const secaoAtual = () => $(".config-menu [aria-current]")?.dataset.secao;
+
+// Trocar de seção com alteração não salva pergunta antes de descartar.
+for (const b of $$(".config-menu [data-secao]")) {
+  b.addEventListener("click", async () => {
+    if (b.dataset.secao !== secaoAtual() && !(await liberarSaida())) return;
+    mostrarSecao(b.dataset.secao, true);
+  });
+}
 
 // ---------------------------------------------------------------- carga da tela
 
@@ -42,7 +52,7 @@ export async function carregarConfiguracoes() {
   $("#ap-zoom").value = aparencia.zoom;
   $("#ap-densidade").value = aparencia.densidade;
   $("#cfg-mes-padrao").value = estado.mesPadrao;
-  $("#pasta-saida").value = await invoke("obter_pasta");
+  await carregarPastaSaida();
   await carregarBackup();
   await carregarNuvem();
   await carregarLeiautes();
@@ -95,13 +105,32 @@ $("#cfg-mes-padrao").addEventListener("change", async (ev) => {
   }
 });
 
+/** Alteração não salva na pasta das notas. */
+const rastreioPasta = rastrear({
+  bloco: $("#pasta-saida").closest(".cartao"),
+  ler: () => $("#pasta-saida").value,
+  botao: $("#salvar-pasta"),
+  recarregar: () => carregarPastaSaida(),
+});
+
+async function carregarPastaSaida() {
+  const pasta = await invoke("obter_pasta");
+  if (rastreioPasta.mudou()) return;
+  $("#pasta-saida").value = pasta;
+  rastreioPasta.marcarSalvo();
+}
+
 // "Escolher pasta…": o seletor só preenche o campo (cancelar não muda nada); salvar valida como antes.
 document.querySelectorAll("[data-escolher]").forEach((botao) => {
   botao.addEventListener("click", async () => {
     const campo = $(botao.dataset.escolher);
     try {
       const pasta = await invoke("escolher_pasta", { inicial: campo.value });
-      if (pasta) campo.value = pasta;
+      if (pasta) {
+        campo.value = pasta;
+        // valor posto por código não gera `input`: avisa o rastreio de alteração
+        campo.dispatchEvent(new Event("input", { bubbles: true }));
+      }
     } catch (e) {
       toast(String(e), true);
     }
@@ -144,12 +173,13 @@ $("#salvar-pasta").addEventListener("click", async () => {
     } else {
       toast(migrar ? `Pasta salva; ${r.movidos} arquivo(s) movido(s).` : "Pasta salva.");
     }
-    $("#pasta-saida").value = await invoke("obter_pasta");
+    rastreioPasta.liberar();
+    await carregarPastaSaida();
   } catch (e) {
     toast(String(e), true);
   } finally {
-    botao.disabled = false;
     botao.textContent = "Salvar";
+    rastreioPasta.atualizar();
   }
 });
 

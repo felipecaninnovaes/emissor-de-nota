@@ -1,7 +1,7 @@
 // Tabelas: menu de ações, detalhe da linha, seleção com caixas de marcar e linha vazia.
 
 import { $, $$, esc } from "./util.js";
-import { irPara } from "./navegacao.js";
+import { irPara, irParaSeLiberado } from "./navegacao.js";
 
 let sequenciaMenu = 0;
 
@@ -175,7 +175,7 @@ document.addEventListener("click", (ev) => {
   if (b.tagName === "A") ev.preventDefault();
   if (b.dataset.clicar) $(b.dataset.clicar)?.click();
   else if (b.closest("dialog")) irDeDentroDoDialogo(b.closest("dialog"), b.dataset.ir);
-  else irPara(b.dataset.ir, true);
+  else irParaSeLiberado(b.dataset.ir, true);
 });
 
 /**

@@ -1,7 +1,7 @@
 // Atalhos de teclado, preferências do dia a dia e aparência (tamanho do texto e densidade).
 
 import { $, $$, invoke, mesAtual, toast } from "./util.js";
-import { atualizarMenu, gravarPreferencia, irPara, lerPreferencia } from "./navegacao.js";
+import { atualizarMenu, gravarPreferencia, irPara, irParaSeLiberado, lerPreferencia } from "./navegacao.js";
 import { limparEmissao } from "./emitir.js";
 
 export const TELAS = $$("nav button[data-tela]").map((b) => b.dataset.tela);
@@ -22,8 +22,8 @@ for (const [sel, texto] of [
 }
 
 /** Ctrl+N: tela de emissão limpa, com o foco na busca do tomador (mantém o serviço escolhido). */
-function novaNota() {
-  irPara("emitir");
+async function novaNota() {
+  if (!(await irParaSeLiberado("emitir"))) return;
   limparEmissao();
   $("#termo-tomador").focus();
 }
@@ -47,7 +47,7 @@ document.addEventListener("keydown", (ev) => {
     const tela = TELAS[Number(ev.key) - 1];
     if (tela) {
       ev.preventDefault();
-      irPara(tela, true);
+      irParaSeLiberado(tela, true);
     }
     return;
   }

@@ -50,7 +50,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA6 (confere no diff que cada trecho de ajuda antigo está na frase ou no "Como funciona" do mesmo bloco); CA18; caso de borda da aba escondida (erro no assunto da nota cancelada com a outra aba aberta).
   - Verificar: `just check` e o roteiro CA6, CA18.
 
-- [ ] **T5** — Regra de salvar e pergunta antes de descartar
+- [x] **T5** — Regra de salvar e pergunta antes de descartar
   - Requisitos: R7, R8, R9
   - Arquivos:
     - `crates/app/ui/js/alteracoes.js` (novo: `rastrear`, `temAlteracao`, `liberarSaida`);
