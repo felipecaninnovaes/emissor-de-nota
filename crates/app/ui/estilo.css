@@ -598,15 +598,21 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
 /* Configurações: o título fica fixo no alto da área que rola, com o submenu logo abaixo dele, e o
    scroll-padding evita que o campo focado pelo Tab fique escondido atrás do título. O espaço do topo sai
    do padding do .conteudo e vai para a margem dos avisos: assim o título gruda no topo real, sem
-   aparecer conteúdo rolando acima dele, e o desenho parado fica igual ao das outras telas. */
+   aparecer conteúdo rolando acima dele, e o desenho parado fica igual ao das outras telas.
+   Sem avisos no topo, o recuo do título é o espaço inteiro do topo: ele gruda onde já está, sem se mexer
+   ao rolar. Com avisos, o recuo é o espaço entre aviso e título (um recuo maior cobriria o último aviso);
+   aí o título sobe junto com os avisos e para um pouco mais alto. */
 .conteudo:has(> section[data-tela="configuracoes"]:not([hidden])) {
-  --altura-titulo-config: calc(var(--espaco-3) + 1.75rem + var(--espaco-4));
+  --recuo-titulo-config: var(--espaco-3);
+  --altura-titulo-config: calc(var(--recuo-titulo-config) + 1.75rem + var(--espaco-4));
   padding-top: 0; scroll-padding-top: var(--altura-titulo-config);
 }
+/* (:has() não pode ficar dentro de outro :has(); por isso o :not(:has(...)) em vez de #alertas:not(:has(*))) */
+.conteudo:has(> section[data-tela="configuracoes"]:not([hidden])):not(:has(> #alertas > *)) { --recuo-titulo-config: var(--espaco-6); }
 .conteudo:has(> section[data-tela="configuracoes"]:not([hidden])) > #alertas { margin-top: var(--espaco-6); }
 section[data-tela="configuracoes"] > h1 {
   position: sticky; top: 0; z-index: 3; background: var(--papel);
-  margin: calc(-1 * var(--espaco-3)) 0 0; padding: var(--espaco-3) 0 var(--espaco-4);
+  margin: calc(-1 * var(--recuo-titulo-config)) 0 0; padding: var(--recuo-titulo-config) 0 var(--espaco-4);
 }
 .config-menu { display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--altura-titulo-config); }
 .config-menu button {
