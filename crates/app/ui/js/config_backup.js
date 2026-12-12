@@ -5,10 +5,22 @@ import { confirmar, limparErro, limparErros, mostrarErros } from "./formularios.
 import { rastrear } from "./alteracoes.js";
 import { marcarSelo } from "./selos.js";
 
-// Selo de Backup: atenção sem pasta salva ou com problema na nuvem configurada (inativa ou sem conexão).
+// Situação do backup (resumo no topo da seção e selo do submenu): atenção sem pasta salva ou com
+// problema na nuvem configurada (inativa ou sem conexão).
 let pastaBackupSalva = false;
+let ultimoBackupLocal = null;
+let situacaoNuvem = "não configurado.";
 let problemaNaNuvem = false;
-const atualizarSeloBackup = () => marcarSelo("backup", pastaBackupSalva && !problemaNaNuvem ? "ok" : "atencao");
+
+function atualizarSituacaoBackup() {
+  marcarSelo("backup", pastaBackupSalva && !problemaNaNuvem ? "ok" : "atencao");
+  $("[data-resumo-local]").textContent = !pastaBackupSalva
+    ? "desligado (defina a pasta)."
+    : ultimoBackupLocal
+      ? `último em ${new Date(ultimoBackupLocal).toLocaleString("pt-BR")}.`
+      : "ligado, nenhum backup feito ainda.";
+  $("[data-resumo-nuvem]").textContent = situacaoNuvem;
+}
 
 /** Alteração não salva na pasta do backup. */
 const rastreioBackup = rastrear({
@@ -22,7 +34,8 @@ const rastreioBackup = rastrear({
 export async function carregarBackup() {
   const b = await invoke("obter_backup");
   pastaBackupSalva = !!b.pasta?.trim();
-  atualizarSeloBackup();
+  ultimoBackupLocal = b.ultimo;
+  atualizarSituacaoBackup();
   if (!rastreioBackup.mudou()) {
     $("#pasta-backup").value = b.pasta;
     rastreioBackup.marcarSalvo();
@@ -94,7 +107,14 @@ export async function carregarNuvem() {
 /** Situação da nuvem; `situacao` nula e sem erro: ainda sem resposta (ou nuvem não configurada). */
 function mostrarSituacaoNuvem(situacao, erro) {
   problemaNaNuvem = !!erro || (!!situacao && !situacao.ativo);
-  atualizarSeloBackup();
+  situacaoNuvem = !nuvemConfigurada
+    ? "não configurado."
+    : erro
+      ? "sem conexão com o servidor."
+      : situacao
+        ? `assinatura ${situacao.ativo ? "ativa" : "inativa"}.`
+        : "consultando o servidor...";
+  atualizarSituacaoBackup();
   $("#nuvem-inativa").hidden = !situacao || situacao.ativo;
   const partes = [];
   if (situacao) partes.push(`Cliente: ${situacao.cliente}. Assinatura ${situacao.ativo ? "ativa" : "inativa"}.`);
