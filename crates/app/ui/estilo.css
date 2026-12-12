@@ -595,7 +595,20 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
 .vazio .botao { margin-left: var(--espaco-3); }
 /* ---------- Configurações: submenu de seções e um painel por vez ---------- */
 .config { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: var(--espaco-5); align-items: start; }
-.config-menu { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+/* Configurações: o título fica fixo no alto da área que rola, com o submenu logo abaixo dele, e o
+   scroll-padding evita que o campo focado pelo Tab fique escondido atrás do título. O espaço do topo sai
+   do padding do .conteudo e vai para a margem dos avisos: assim o título gruda no topo real, sem
+   aparecer conteúdo rolando acima dele, e o desenho parado fica igual ao das outras telas. */
+.conteudo:has(> section[data-tela="configuracoes"]:not([hidden])) {
+  --altura-titulo-config: calc(var(--espaco-3) + 1.75rem + var(--espaco-4));
+  padding-top: 0; scroll-padding-top: var(--altura-titulo-config);
+}
+.conteudo:has(> section[data-tela="configuracoes"]:not([hidden])) > #alertas { margin-top: var(--espaco-6); }
+section[data-tela="configuracoes"] > h1 {
+  position: sticky; top: 0; z-index: 3; background: var(--papel);
+  margin: calc(-1 * var(--espaco-3)) 0 0; padding: var(--espaco-3) 0 var(--espaco-4);
+}
+.config-menu { display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--altura-titulo-config); }
 .config-menu button {
   all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: var(--espaco-2);
   padding: calc(0.5rem * var(--densidade)) calc(0.75rem * var(--densidade)); border-radius: var(--raio-fino);
