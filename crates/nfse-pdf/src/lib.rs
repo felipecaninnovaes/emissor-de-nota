@@ -683,7 +683,7 @@ fn desenhar(
     y += LINHA;
     for linha in [
         [
-            ("Ajustes da Base de Cálculo", &t.exclusoes),
+            ("Ajustes da Base de Cálculo", &t.ajustes_base),
             ("Base de Cálculo Após Ajustes", &t.base_calculo),
             ("Red. Alíquota IBS / Red. Alíquota CBS", &t.reducoes),
             ("Alíquota - IBS UF / IBS Mun", &t.aliquotas_ibs),

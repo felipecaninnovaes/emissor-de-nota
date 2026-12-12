@@ -78,7 +78,7 @@ Danfse {
     ibs_cbs: IbsCbs {
         cst_class: "-",
         indicador_local: "-",
-        exclusoes: "-",
+        ajustes_base: "-",
         base_calculo: "-",
         reducoes: "-",
         aliquotas_ibs: "-",

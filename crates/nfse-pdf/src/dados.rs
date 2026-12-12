@@ -72,7 +72,8 @@ pub struct Federal {
 pub struct IbsCbs {
     pub cst_class: String,
     pub indicador_local: String,
-    pub exclusoes: String,
+    /// Soma dos ajustes da base do IBS/CBS (item 2.4.5), sem sinal.
+    pub ajustes_base: String,
     pub base_calculo: String,
     pub reducoes: String,
     pub aliquotas_ibs: String,
@@ -225,6 +226,25 @@ pub fn moeda(v: &str) -> String {
         com_milhar.push(c);
     }
     format!("R$ {sinal}{com_milhar},{}", &frac[..2])
+}
+
+/// `-1.5` → `-150` centavos; `None` fora do formato decimal (sinal, dígitos e até 2 casas).
+pub fn centavos(v: &str) -> Option<i64> {
+    let (negativo, v) = v.strip_prefix('-').map_or((false, v), |r| (true, r));
+    let (inteiro, frac) = v.split_once('.').unwrap_or((v, ""));
+    let numero = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if inteiro.is_empty() || !numero(inteiro) || !numero(frac) || frac.len() > 2 {
+        return None;
+    }
+    let total = inteiro.parse::<i64>().ok()?.checked_mul(100)? + format!("{frac:0<2}").parse::<i64>().ok()?;
+    Some(if negativo { -total } else { total })
+}
+
+/// `-150` centavos → `R$ -1,50`.
+pub fn de_centavos(c: i64) -> String {
+    let sinal = if c < 0 { "-" } else { "" };
+    let c = c.unsigned_abs();
+    moeda(&format!("{sinal}{}.{:02}", c / 100, c % 100))
 }
 
 /// `2.5` → `2,50%`.
@@ -388,6 +408,8 @@ struct Sefin<'a, 'i> {
     /// Grupo `IBSCBS` da NFS-e (valores e totais apurados).
     ibscbs: Option<Node<'a, 'i>>,
     x_out_inf: Option<String>,
+    /// Prévia: os valores de IBS/CBS ficam em traço (spec 0006, R10), inclusive a soma dos ajustes.
+    previa: bool,
 }
 
 fn sefin_da_nfse<'a, 'i>(inf: Node<'a, 'i>, dps: Node<'a, 'i>) -> Sefin<'a, 'i> {
@@ -435,6 +457,7 @@ fn sefin_da_nfse<'a, 'i>(inf: Node<'a, 'i>, dps: Node<'a, 'i>) -> Sefin<'a, 'i> 
         endereco_emit: emit.and_then(|e| filho(e, "enderNac")).map(endereco_do_no),
         ibscbs: filho(inf, "IBSCBS"),
         x_out_inf: t(&["xOutInf"]),
+        previa: false,
     }
 }
 
@@ -465,6 +488,7 @@ fn sefin_da_previa<'a, 'i>(dps: Node<'a, 'i>, c: &Complemento) -> Sefin<'a, 'i> 
         endereco_emit: c.endereco_emit.clone(),
         ibscbs: None,
         x_out_inf: None,
+        previa: true,
     }
 }
 
@@ -836,7 +860,7 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         descricao_servico: ou_traco(serv.and_then(|s| txt(s, &["cServ", "xDescServ"])).map(str::to_owned)),
         issqn: issqn(dps, prest, sefin, &municipios),
         federal: federal(dps, ano_competencia),
-        ibs_cbs: ibs_cbs(ibscbs_dps, sefin),
+        ibs_cbs: ibs_cbs(dps, ibscbs_dps, sefin),
         totais: totais(dps, sefin),
         informacoes_complementares,
         totais_tributos,
@@ -932,7 +956,33 @@ fn federal(dps: Node, ano_competencia: i32) -> Federal {
     }
 }
 
-fn ibs_cbs(ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
+/// "Ajustes da Base de Cálculo" do IBS/CBS (NT 008 v1.03, item 2.4.5): soma de `vDescIncond`,
+/// `vCalcAjusteBCIBSCBS` (ou, na nota de locação, `vCalcAjusteBCLocImoveis`), `vISSQN`, `vPis`,
+/// `vCofins` e `vAjusteBCIBSCBSComExt`, só dos presentes, sem o sinal. Campo fora do formato
+/// decimal fica fora da soma; nenhum presente dá traço.
+fn ajustes_base(dps: Node, sefin: &Sefin) -> String {
+    if sefin.previa {
+        return TRACO.to_owned();
+    }
+    let iv = sefin.ibscbs.and_then(|i| filho(i, "valores"));
+    let valores_dps = filho(dps, "valores");
+    let piscofins = em(dps, &["valores", "trib", "tribFed", "piscofins"]);
+    let parcelas = [
+        valores_dps.and_then(|v| txt(v, &["vDescCondIncond", "vDescIncond"])),
+        iv.and_then(|v| txt(v, &["vCalcAjusteBCIBSCBS"]).or_else(|| txt(v, &["vCalcAjusteBCLocImoveis"]))),
+        sefin.v_issqn.as_deref(),
+        piscofins.and_then(|p| txt(p, &["vPis"])),
+        piscofins.and_then(|p| txt(p, &["vCofins"])),
+        valores_dps.and_then(|v| txt(v, &["vAjusteBC", "vAjusteBCIBSCBSComExt"])),
+    ];
+    let somados: Vec<i64> = parcelas.into_iter().flatten().filter_map(centavos).collect();
+    if somados.is_empty() {
+        return TRACO.to_owned();
+    }
+    de_centavos(somados.iter().sum::<i64>().abs())
+}
+
+fn ibs_cbs(dps: Node, ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
     // NT 009 subiu CST e cClassTrib para `trib`; antes ficavam em `trib/gIBSCBS`.
     let g = ibscbs_dps.and_then(|i| em(i, &["valores", "trib", "gIBSCBS"]).or_else(|| em(i, &["valores", "trib"])));
     let iv = sefin.ibscbs.and_then(|i| filho(i, "valores"));
@@ -969,8 +1019,7 @@ fn ibs_cbs(ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
             }
             None => TRACO.to_owned(),
         },
-        // Na nota de locação de imóvel, a Sefin calcula o ajuste da base pelas unidades (spec 0007).
-        exclusoes: valor(iv, &["vCalcAjusteBCLocImoveis"]),
+        ajustes_base: ajustes_base(dps, sefin),
         base_calculo: valor(iv, &["vBC"]),
         reducoes: {
             let r = [
@@ -1008,19 +1057,7 @@ fn totais(dps: Node, sefin: &Sefin) -> Totais {
         tot.and_then(|t| txt(t, &["gCBS", "vCBS"])),
     ) {
         (None, None) => TRACO.to_owned(),
-        (a, b) => {
-            let centavos = |v: Option<&str>| -> i64 {
-                v.map_or(0, |v| {
-                    let (i, f) = v.split_once('.').unwrap_or((v, "0"));
-                    let f = format!("{f:0<2}");
-                    i.parse::<i64>().unwrap_or(0) * 100 + f.get(..2).and_then(|f| f.parse().ok()).unwrap_or(0)
-                })
-            };
-            let soma = centavos(a) + centavos(b);
-            let sinal = if soma < 0 { "-" } else { "" };
-            let soma = soma.unsigned_abs();
-            moeda(&format!("{sinal}{}.{:02}", soma / 100, soma % 100))
-        }
+        (a, b) => de_centavos(a.and_then(centavos).unwrap_or(0) + b.and_then(centavos).unwrap_or(0)),
     };
     Totais {
         servico: valor(valores_dps, &["vServPrest", "vServ"]),
@@ -1356,5 +1393,11 @@ pub(crate) mod testes {
         assert_eq!(nbs("113022100"), "1.1302.21.00");
         assert_eq!(uf_do_ibge("3511102"), Some("SP"));
         assert_eq!(limitar("abcdef", 5), "ab...");
+        assert_eq!(centavos("-1.50"), Some(-150));
+        assert_eq!(centavos("7.6"), Some(760));
+        assert_eq!(centavos("12"), Some(1200));
+        assert_eq!(centavos("1.234"), None);
+        assert_eq!(centavos("1,50"), None);
+        assert_eq!(de_centavos(-4425), "R$ -44,25");
     }
 }

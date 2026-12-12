@@ -380,9 +380,87 @@ fn danfse_locacao_le_o_ajuste_calculado_pela_sefin() {
             1,
         );
     let d = dados::ler(&nfse).unwrap();
-    assert_eq!(d.ibs_cbs.exclusoes, "R$ 620,00");
+    // CA5 (spec 0010): sem vCalcAjusteBCIBSCBS, a soma usa o vCalcAjusteBCLocImoveis.
+    assert_eq!(d.ibs_cbs.ajustes_base, "R$ 620,00");
     assert_eq!(d.ibs_cbs.base_calculo, "R$ 2.380,00");
     assert!(d.informacoes_complementares.contains("Copropriedade: 50,00%"));
-    // Sem locação, as exclusões continuam em traço (o fixture de `danfse_da_nfse_exemplo_nao_muda`).
-    assert_eq!(dados::ler(NFSE).unwrap().ibs_cbs.exclusoes, TRACO);
+}
+
+// ---------- ajustes da base do IBS/CBS (spec 0010, R3) ----------
+
+/// A NFS-e de exemplo com os campos que entram na soma dos ajustes: `vISSQN` apurado, grupo
+/// `IBSCBS/valores` da Sefin, grupos extras em `valores` da DPS e valores no `piscofins`.
+fn nfse_com_ajustes(v_issqn: &str, valores_ibscbs: &str, valores_dps: &str, piscofins: &str) -> String {
+    NFSE.replacen("<valores><vLiq>", &format!("<valores>{v_issqn}<vLiq>"), 1)
+        .replacen(
+            "<DPS ",
+            &format!("<IBSCBS><valores>{valores_ibscbs}</valores></IBSCBS><DPS "),
+            1,
+        )
+        .replacen("</vServPrest>", &format!("</vServPrest>{valores_dps}"), 1)
+        .replacen(
+            "<tpRetPisCofins>0</tpRetPisCofins>",
+            &format!("<tpRetPisCofins>0</tpRetPisCofins>{piscofins}"),
+            1,
+        )
+}
+
+const DESC_INCOND: &str = "<vDescCondIncond><vDescIncond>10.00</vDescIncond></vDescCondIncond>";
+const PIS_COFINS: &str = "<vPis>1.65</vPis><vCofins>7.60</vCofins>";
+const ISSQN: &str = "<vISSQN>5.00</vISSQN>";
+const AJUSTE_IBSCBS: &str = "<vCalcAjusteBCIBSCBS>20.00</vCalcAjusteBCIBSCBS>";
+
+#[test]
+fn ajustes_da_base_somam_os_campos_da_nt() {
+    // CA2: 10,00 + 20,00 + 5,00 + 1,65 + 7,60.
+    let xml = nfse_com_ajustes(ISSQN, AJUSTE_IBSCBS, DESC_INCOND, PIS_COFINS);
+    assert_eq!(dados::ler(&xml).unwrap().ibs_cbs.ajustes_base, "R$ 44,25");
+    // Com os dois, vale o vCalcAjusteBCIBSCBS.
+    let xml = nfse_com_ajustes(
+        ISSQN,
+        &format!("<vCalcAjusteBCLocImoveis>620.00</vCalcAjusteBCLocImoveis>{AJUSTE_IBSCBS}"),
+        DESC_INCOND,
+        PIS_COFINS,
+    );
+    assert_eq!(dados::ler(&xml).unwrap().ibs_cbs.ajustes_base, "R$ 44,25");
+}
+
+#[test]
+fn ajustes_da_base_negativos_saem_sem_sinal() {
+    // CA3: 44,25 - 60,00 = -15,75.
+    let com_ext = format!("{DESC_INCOND}<vAjusteBC><vAjusteBCIBSCBSComExt>-60.00</vAjusteBCIBSCBSComExt></vAjusteBC>");
+    let xml = nfse_com_ajustes(ISSQN, AJUSTE_IBSCBS, &com_ext, PIS_COFINS);
+    assert_eq!(dados::ler(&xml).unwrap().ibs_cbs.ajustes_base, "R$ 15,75");
+}
+
+#[test]
+fn ajustes_da_base_sem_campos_e_traco() {
+    // CA4: o fixture não traz nenhum dos campos da soma.
+    assert_eq!(dados::ler(NFSE).unwrap().ibs_cbs.ajustes_base, TRACO);
+}
+
+#[test]
+fn ajustes_da_base_ignoram_campo_fora_do_formato() {
+    let xml = nfse_com_ajustes(
+        ISSQN,
+        AJUSTE_IBSCBS,
+        DESC_INCOND,
+        "<vPis>abc</vPis><vCofins>7.60</vCofins>",
+    );
+    assert_eq!(dados::ler(&xml).unwrap().ibs_cbs.ajustes_base, "R$ 42,60");
+}
+
+#[test]
+fn previa_deixa_os_ajustes_da_base_em_traco() {
+    // Spec 0006, R10: a prévia não mostra valores de IBS/CBS, nem com desconto e PIS/COFINS na DPS.
+    let dps = dps_de_teste()
+        .replacen("</vServPrest>", &format!("</vServPrest>{DESC_INCOND}"), 1)
+        .replacen(
+            "<tpRetPisCofins>0</tpRetPisCofins>",
+            &format!("<tpRetPisCofins>0</tpRetPisCofins>{PIS_COFINS}"),
+            1,
+        );
+    let d = dados::ler_previa(&dps, &complemento()).unwrap();
+    assert_eq!(d.totais.desconto_incondicionado, "R$ 10,00", "o desconto foi lido");
+    assert_eq!(d.ibs_cbs.ajustes_base, TRACO);
 }
