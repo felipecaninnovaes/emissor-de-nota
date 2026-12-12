@@ -2,7 +2,7 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro manual dos CA citados (`just run`), porque não há teste de JS no projeto. Antes de cada commit, o smoke test em jsdom no scratchpad (carrega `index.html` + `app.js` com `invoke` falso) tem de abrir sem erro de módulo. Toda tarefa visível para quem usa o app acrescenta ou completa a linha de `CHANGELOG.md` → `## Não publicado` e atualiza o documento dono no mesmo commit.
 
-- [ ] **T1** — Envios sem resposta da Sefin viram aviso no topo
+- [x] **T1** — Envios sem resposta da Sefin viram aviso no topo
   - Requisitos: R11, R12
   - Arquivos:
     - `crates/app/ui/js/pendencias.js` (novo: `atualizarAvisoPendencias`, diálogo, evento `pendencias-alteradas`);

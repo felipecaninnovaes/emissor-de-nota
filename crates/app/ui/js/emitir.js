@@ -24,6 +24,7 @@ import { atualizando } from "./atualizacao.js";
 import { irPara } from "./navegacao.js";
 import { editarEmpresa, editarNumeracao, importarCertificado } from "./empresas.js";
 import { editarServico } from "./servicos.js";
+import { atualizarAvisoPendencias } from "./pendencias.js";
 import { bensDigitados, imovelDigitado, limparLocacao, ligarLocacao, linhasDaLocacao, mostrarLocacao } from "./locacao.js";
 
 /** Descrição que `aplicarServico` pôs no campo; diferente do campo = o operador mudou o texto. */
@@ -728,6 +729,8 @@ $("#confirmar-emissao").addEventListener("click", async () => {
     oferecerCorrecoes(res, String(e), pedido);
   } finally {
     emissaoEmCurso = false;
+    // resposta incerta cria pendência; autorizada ou rejeitada pode resolver outra da mesma empresa
+    atualizarAvisoPendencias();
     res.hidden = false;
     botao.disabled = false;
     $("#revisar").disabled = false;
@@ -749,6 +752,7 @@ function mostrarIncerta(res, r) {
     botao.disabled = true;
     try {
       const msg = await chamar("reconciliar", { dpsId: r.dps_id });
+      atualizarAvisoPendencias();
       res.innerHTML = `<div class="aviso ok">${esc(msg)}</div>
         <div class="acoes inicio"><button class="botao" data-ir="notas">Ver em Notas emitidas</button></div>`;
     } catch (e) {

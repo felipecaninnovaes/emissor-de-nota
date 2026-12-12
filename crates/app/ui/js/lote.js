@@ -5,6 +5,7 @@ import { definirMotivo, detalheLinha, linhaVazia, selecaoEmTabela } from "./tabe
 import { confirmar } from "./formularios.js";
 import { anunciar } from "./componentes.js";
 import { atualizando } from "./atualizacao.js";
+import { atualizarAvisoPendencias } from "./pendencias.js";
 
 let loteCarregado = [];
 export let loteEmAndamento = false;
@@ -225,6 +226,8 @@ export async function emitirTravando(controles, marcarAndamento, opcoes) {
   } finally {
     for (const c of controles) $(c).disabled = false;
     marcarAndamento(false);
+    // envios sem resposta do lote (ou da planilha) entram no aviso do topo
+    atualizarAvisoPendencias();
   }
 }
 

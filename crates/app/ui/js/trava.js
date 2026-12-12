@@ -4,6 +4,7 @@ import { $, chamar, esc, estado, invoke, mesAtual, mesPadrao, mostrarErro, toast
 import { carregarEmpresas, irPara, lerPreferencia } from "./navegacao.js";
 import { TELAS, mesLembrado } from "./preferencias.js";
 import { procurarAtualizacao } from "./atualizacao.js";
+import { atualizarAvisoPendencias } from "./pendencias.js";
 
 let cofreExiste = true;
 
@@ -79,7 +80,11 @@ async function ouvirPendencias() {
   await window.__TAURI__.event.listen("pendencias-verificadas", ({ payload }) => {
     if (!payload?.length) return;
     if ($("#app").hidden) pendenciasSefin = payload;
-    else mostrarPendenciasSefin(payload);
+    else {
+      mostrarPendenciasSefin(payload);
+      // a consulta em segundo plano resolveu envios: a contagem do aviso muda
+      atualizarAvisoPendencias();
+    }
   });
 }
 
@@ -104,6 +109,7 @@ async function entrar(pendencias) {
   await carregarEmpresas();
   await avisarVencimentos();
   await avisarBackup();
+  await atualizarAvisoPendencias();
   procurarAtualizacao(true);
   // Sem empresa, a tela de emissão mostra os primeiros passos, a começar pelo cadastro dela.
   if (!estado.empresas.length) return;

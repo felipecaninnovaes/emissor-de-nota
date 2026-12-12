@@ -1,7 +1,7 @@
-// Configurações: pasta de saída, backup (local e na nuvem), e-mail e DPS pendentes.
+// Configurações: pasta de saída, backup (local e na nuvem), e-mail e certificado do escritório.
 
 import { $, chamar, copiarTexto, esc, estado, invoke, mesPadrao, toast, vazio } from "./util.js";
-import { confirmar, encerrarSemVerificar, lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
+import { confirmar, lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
 import { aparencia } from "./preferencias.js";
 import { importarCertificado } from "./empresas.js";
 
@@ -25,7 +25,6 @@ export async function carregarConfiguracoes() {
         )
         .join("")
     : `<tr><td class="vazio">Nenhum certificado vence nos próximos 60 dias.</td></tr>`;
-  await carregarPendentes();
 }
 
 /** Cartão do certificado do escritório (spec 0005): titular, documento, validade e quem o usa. */
@@ -56,41 +55,6 @@ $("#remover-cert-escritorio").addEventListener("click", async () => {
     await carregarCertificadoEscritorio();
   } catch (e) {
     toast(String(e), true);
-  }
-});
-
-async function carregarPendentes() {
-  const lista = await invoke("pendentes");
-  const nomeEmpresa = (id) => estado.empresas.find((e) => e.id === id)?.nome ?? `empresa ${id}`;
-  $("#lista-pendentes").innerHTML = lista.length
-    ? lista
-        .map(
-          (p) => `<tr><td>${esc(nomeEmpresa(p.empresa_id))}</td><td><code>${esc(p.id_dps)}</code>
-            <div class="ajuda">${esc(p.erro ?? "")}</div></td>
-            <td><div class="acoes-linha"><button class="botao pequeno" data-dps="${p.dps_id}">Verificar</button>
-              <button class="botao pequeno perigo" data-dps="${p.dps_id}" data-encerrar>Encerrar sem verificar</button></div></td></tr>`,
-        )
-        .join("")
-    : `<tr><td class="vazio">Nenhum envio pendente.</td></tr>`;
-}
-
-$("#lista-pendentes").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-dps]");
-  if (!b) return;
-  b.disabled = true;
-  try {
-    if (b.hasAttribute("data-encerrar")) {
-      if (!(await encerrarSemVerificar(Number(b.dataset.dps)))) {
-        b.disabled = false;
-        return;
-      }
-    } else {
-      toast(await chamar("reconciliar", { dpsId: Number(b.dataset.dps) }));
-    }
-    await carregarPendentes();
-  } catch (e) {
-    toast(String(e), true);
-    b.disabled = false;
   }
 });
 

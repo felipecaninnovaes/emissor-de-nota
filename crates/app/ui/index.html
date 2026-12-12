@@ -652,11 +652,6 @@
           <table><tbody id="lista-vencimentos"></tbody></table>
         </div>
         <div class="cartao">
-          <h2>Envios sem resposta da Sefin</h2>
-          <p class="ajuda">Nada é reenviado antes de consultar a Sefin pelo identificador da DPS.</p>
-          <table><tbody id="lista-pendentes"></tbody></table>
-        </div>
-        <div class="cartao">
           <h2>Atualizações</h2>
           <p class="ajuda">Versão instalada: <strong id="versao-app"></strong>. O sistema procura uma versão nova a cada abertura.</p>
           <p id="situacao-atualizacao" class="ajuda" role="status"></p>
@@ -1405,6 +1400,22 @@
       <div id="erro-email-lote" class="aviso erro" role="alert" hidden></div>
     </div>
     <div class="acoes"><button class="botao" value="cancelar" formnovalidate>Voltar</button><button class="botao primario" value="salvar" id="email-lote-ok">Enviar e-mails</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-pendencias" aria-labelledby="titulo-dlg-pendencias">
+  <form method="dialog">
+    <header class="dialogo-topo">
+      <h2 id="titulo-dlg-pendencias" tabindex="-1">Envios sem resposta da Sefin</h2>
+    </header>
+    <div class="dialogo-corpo">
+      <p class="ajuda">Nada é reenviado antes de consultar a Sefin pelo identificador da DPS.</p>
+      <table>
+        <thead><tr><th>Empresa</th><th>DPS</th><th>Ações</th></tr></thead>
+        <tbody id="lista-pendentes"></tbody>
+      </table>
+    </div>
+    <div class="acoes"><button class="botao primario" value="fechar">Fechar</button></div>
   </form>
 </dialog>
 

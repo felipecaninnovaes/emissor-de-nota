@@ -5,6 +5,7 @@ import { acoesLinha, detalheLinha, linhaVazia, selecaoEmTabela } from "./tabela.
 import { ErroCampo, abrirDialogo, atualizarContador, encerrarSemVerificar } from "./formularios.js";
 import { descreverMunicipio } from "./componentes.js";
 import { irPara } from "./navegacao.js";
+import { atualizarAvisoPendencias } from "./pendencias.js";
 import {
   abrirNota,
   aplicarServico,
@@ -45,6 +46,11 @@ function atualizarSelecao() {
 }
 $("#lista-notas").addEventListener("change", atualizarSelecao);
 $("#notas-todas").addEventListener("change", atualizarSelecao);
+
+// Envio verificado ou encerrado pelo aviso do topo: a situação da nota muda na lista.
+document.addEventListener("pendencias-alteradas", () => {
+  if (!$('section[data-tela="notas"]').hidden) carregarNotas().catch((e) => toast(String(e), true));
+});
 
 export async function carregarNotas() {
   const corpo = $("#lista-notas");
@@ -235,6 +241,7 @@ $("#lista-notas").addEventListener("click", async (ev) => {
       b.disabled = true;
       try {
         toast(await chamar("reconciliar", { dpsId: n.dps_id }));
+        atualizarAvisoPendencias();
         await carregarNotas();
       } catch (e) {
         toast(String(e), true);
@@ -243,7 +250,10 @@ $("#lista-notas").addEventListener("click", async (ev) => {
       return;
     case "encerrar":
       try {
-        if (await encerrarSemVerificar(n.dps_id)) await carregarNotas();
+        if (await encerrarSemVerificar(n.dps_id)) {
+          atualizarAvisoPendencias();
+          await carregarNotas();
+        }
       } catch (e) {
         toast(String(e), true);
       }
