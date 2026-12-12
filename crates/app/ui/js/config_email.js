@@ -128,10 +128,11 @@ $("#testar-email").addEventListener("click", async () => {
   try {
     // Salva antes, para testar exatamente o que está na tela.
     await chamar("salvar_email", lerConfigEmail());
+    // Relê já: o que foi salvo passa a ser a referência do rastreio e do selo, mesmo se o envio falhar.
     rastreioEmail.liberar();
+    await carregarEmail();
     await chamar("testar_email", { para });
     toast(`Teste enviado para ${para}. Confira a caixa de entrada (e o spam).`);
-    await carregarEmail();
   } catch (e) {
     toast(String(e), true);
   } finally {
