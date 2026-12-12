@@ -34,7 +34,7 @@ Os campos novos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `vReceitaBrutaSN
 |---|---|---|
 | R1 | O cabeçalho do DANFSe da NFS-e autorizada deve trazer "DANFSe v2.1" no lugar de "DANFSe v2.0" (item 2.4.3). | obrigatório |
 | R2 | No bloco Tributação IBS/CBS, os rótulos devem ser "Ajustes da Base de Cálculo" e "Base de Cálculo Após Ajustes". | obrigatório |
-| R3 | "Ajustes da Base de Cálculo" deve ser a soma de `vDescIncond` (DPS), `vCalcAjusteBCIBSCBS` ou, na falta, `vCalcAjusteBCLocImoveis`, `vISSQN`, `vPis`, `vCofins` e `vAjusteBCIBSCBSComExt`, considerando só os presentes no XML, exibida sem sinal (valor absoluto); traço se nenhum vier. | obrigatório |
+| R3 | "Ajustes da Base de Cálculo" deve ser a soma de `vDescIncond` (DPS), `vCalcAjusteBCIBSCBS` ou, na falta, `vCalcAjusteBCLocImoveis`, `vISSQN`, `vPis`, `vCofins` e `vAjusteBCIBSCBSComExt`, considerando só os presentes no XML, exibida sem sinal (valor absoluto); traço se nenhum vier ou se a NFS-e não tiver o grupo `IBSCBS` da Sefin (nota sem IBS/CBS). | obrigatório |
 | R4 | No bloco Tributação Municipal (ISSQN), o rótulo deve ser "Total de Ajustes (Deduções/Reduções)", com a mesma origem de valor de hoje. | obrigatório |
 | R5 | Nos totais aproximados, a nota com `pTotTribSN` deve exibir "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: X%" (nota 12). | obrigatório |
 | R6 | Nas Informações Complementares, quando o texto passar do limite, o `xInfComp` (Inf. Cont.) deve ser abreviado com "..." antes de qualquer outro campo; só se o texto ainda não couber com o `xInfComp` reduzido a nada, o restante é cortado pelo fim, como hoje. Os totais aproximados continuam sempre inteiros no fim. | obrigatório |
@@ -45,7 +45,7 @@ Os campos novos do Simples Nacional (`regApIBSCBSSN`, `cAtvSN`, `vReceitaBrutaSN
 | R11 | Entre Tributação IBS/CBS e Valor Total, deve haver o bloco "SIMPLES NACIONAL", com "Receita Bruta no Simples Nacional" (`IBSCBS/valores/vReceitaBrutaSN`) e a linha com "Alíq. Total do IBS no Simples Nacional", "Valor Apurado do IBS no Simples Nacional", "Alíq. da CBS no Simples Nacional" e "Valor Apurado da CBS no Simples Nacional" (`IBSCBS/totCIBS/gTribSN`: `pIBSSN`, `vIBSSN`, `pCBSSN`, `vCBSSN`). | obrigatório |
 | R12 | O bloco "Simples Nacional" deve ser suprimido quando o prestador é não optante (`opSimpNac` = 1, item 2.3.3) e aparecer para MEI e ME/EPP, com traço nos campos ausentes. A linha das alíquotas e valores do IBS/CBS no SN é suprimida quando nenhum dos quatro campos vier (nota 6). | obrigatório |
 | R13 | A altura que o bloco "Simples Nacional" e a linha do `cAtvSN` ocupam deve sair da área de Descrição do Serviço e Informações Complementares, mantendo o DANFSe em uma página (itens 2.2 e 2.3.3). | obrigatório |
-| R14 | A prévia da nota (spec 0006) deve seguir os mesmos R2 a R13; o título dela continua "Prévia da NFS-e — sem valor fiscal". | obrigatório |
+| R14 | A prévia da nota (spec 0006) deve seguir os mesmos R2 a R13, salvo o valor de R3, que fica "-" como os outros valores de IBS/CBS da prévia (spec 0006, R10); o título dela continua "Prévia da NFS-e — sem valor fiscal". | obrigatório |
 | R15 | `docs/fiscal.md`, `docs/arquitetura.md` e o comentário do crate devem citar o DANFSe v2.1 (NT 008 v1.03). | obrigatório |
 
 ## Critérios de aceite
@@ -100,3 +100,4 @@ Cada critério vira pelo menos um teste.
 |---|---|---|
 | 2026-12-11 | Criação | NT 008 v1.03 (02/12/2026) |
 | 2026-12-11 | Status: implementada | T1 a T7 do tasks.md |
+| 2026-12-12 | R3: traço sem o grupo `IBSCBS` da Sefin; R14: o valor de R3 fica "-" na prévia | Revisão: a soma aparecia em nota sem IBS/CBS, com o resto do quadro em traço; a prévia já seguia a spec 0006 (R10), mas isso não estava escrito |

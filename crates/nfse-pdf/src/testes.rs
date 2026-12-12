@@ -443,6 +443,23 @@ fn ajustes_da_base_sem_campos_e_traco() {
 }
 
 #[test]
+fn ajustes_da_base_sem_ibs_cbs_na_nota_e_traco() {
+    // Revisão da spec 0010: sem o grupo IBSCBS da Sefin não há base de IBS/CBS a ajustar, mesmo
+    // com ISSQN, desconto e PIS/COFINS na nota.
+    let xml = NFSE
+        .replacen("<valores><vLiq>", &format!("<valores>{ISSQN}<vLiq>"), 1)
+        .replacen("</vServPrest>", &format!("</vServPrest>{DESC_INCOND}"), 1)
+        .replacen(
+            "<tpRetPisCofins>0</tpRetPisCofins>",
+            &format!("<tpRetPisCofins>0</tpRetPisCofins>{PIS_COFINS}"),
+            1,
+        );
+    let d = dados::ler(&xml).unwrap();
+    assert_eq!(d.issqn.unwrap().apurado, "R$ 5,00", "o ISSQN foi lido");
+    assert_eq!(d.ibs_cbs.ajustes_base, TRACO);
+}
+
+#[test]
 fn ajustes_da_base_ignoram_campo_fora_do_formato() {
     let xml = nfse_com_ajustes(
         ISSQN,
@@ -623,11 +640,13 @@ const IBSCBS_SN: &str = "<IBSCBS><valores><vReceitaBrutaSN>120000.00</vReceitaBr
 #[test]
 fn regime_de_apuracao_do_ibs_cbs_pelo_sn() {
     // CA12
-    let xml = NFSE.replacen("</regApTribSN>", "</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN>", 1);
+    // O código 3 não aparece em nenhuma outra célula do fixture (número e série da DPS são 1).
+    let xml = NFSE.replacen("</regApTribSN>", "</regApTribSN><regApIBSCBSSN>3</regApIBSCBSSN>", 1);
+    assert!(!tem(&desenhado(NFSE), "3"));
     let registro = desenhado(&xml);
     assert!(tem(&registro, "Reg. Apur. Tributária pelo SN para IBS/CBS"));
-    assert_eq!(dados::ler(&xml).unwrap().regime_apuracao_ibscbs_sn, "1");
-    assert!(tem(&registro, "1"), "{:?}", registro.textos);
+    assert_eq!(dados::ler(&xml).unwrap().regime_apuracao_ibscbs_sn, "3");
+    assert!(tem(&registro, "3"), "{:?}", registro.textos);
     assert_eq!(dados::ler(NFSE).unwrap().regime_apuracao_ibscbs_sn, TRACO);
 }
 

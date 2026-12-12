@@ -429,8 +429,6 @@ struct Sefin<'a, 'i> {
     /// Grupo `IBSCBS` da NFS-e (valores e totais apurados).
     ibscbs: Option<Node<'a, 'i>>,
     x_out_inf: Option<String>,
-    /// Prévia: os valores de IBS/CBS ficam em traço (spec 0006, R10), inclusive a soma dos ajustes.
-    previa: bool,
 }
 
 fn sefin_da_nfse<'a, 'i>(inf: Node<'a, 'i>, dps: Node<'a, 'i>) -> Sefin<'a, 'i> {
@@ -478,7 +476,6 @@ fn sefin_da_nfse<'a, 'i>(inf: Node<'a, 'i>, dps: Node<'a, 'i>) -> Sefin<'a, 'i> 
         endereco_emit: emit.and_then(|e| filho(e, "enderNac")).map(endereco_do_no),
         ibscbs: filho(inf, "IBSCBS"),
         x_out_inf: t(&["xOutInf"]),
-        previa: false,
     }
 }
 
@@ -509,7 +506,6 @@ fn sefin_da_previa<'a, 'i>(dps: Node<'a, 'i>, c: &Complemento) -> Sefin<'a, 'i> 
         endereco_emit: c.endereco_emit.clone(),
         ibscbs: None,
         x_out_inf: None,
-        previa: true,
     }
 }
 
@@ -988,12 +984,13 @@ fn federal(dps: Node, ano_competencia: i32) -> Federal {
 /// "Ajustes da Base de Cálculo" do IBS/CBS (NT 008 v1.03, item 2.4.5): soma de `vDescIncond`,
 /// `vCalcAjusteBCIBSCBS` (ou, na nota de locação, `vCalcAjusteBCLocImoveis`), `vISSQN`, `vPis`,
 /// `vCofins` e `vAjusteBCIBSCBSComExt`, só dos presentes, sem o sinal. Campo fora do formato
-/// decimal fica fora da soma; nenhum presente dá traço.
+/// decimal fica fora da soma; nenhum presente dá traço. Sem o grupo `IBSCBS` da Sefin (nota sem
+/// IBS/CBS e a prévia, spec 0006, R10) não há base de IBS/CBS a ajustar: traço.
 fn ajustes_base(dps: Node, sefin: &Sefin) -> String {
-    if sefin.previa {
+    let Some(ibscbs) = sefin.ibscbs else {
         return TRACO.to_owned();
-    }
-    let iv = sefin.ibscbs.and_then(|i| filho(i, "valores"));
+    };
+    let iv = filho(ibscbs, "valores");
     let valores_dps = filho(dps, "valores");
     let piscofins = em(dps, &["valores", "trib", "tribFed", "piscofins"]);
     let parcelas = [
