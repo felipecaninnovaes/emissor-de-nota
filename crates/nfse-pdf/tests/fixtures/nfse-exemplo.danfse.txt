@@ -100,6 +100,6 @@ Danfse {
         total_ibs_cbs: "-",
         liquido_com_ibs_cbs: "-",
     },
-    informacoes_complementares: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Simples Nacional: 11,48%",
-    totais_tributos: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Simples Nacional: 11,48%",
+    informacoes_complementares: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%",
+    totais_tributos: "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%",
 }

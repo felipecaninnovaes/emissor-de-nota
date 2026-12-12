@@ -392,7 +392,7 @@ fn cabecalho(p: &mut Pintor, d: &Danfse, logo: Option<&[u8]>, modo: Modo) {
     let negrito = p.f.titulo_negrito.clone();
     match modo {
         Modo::Nfse => {
-            p.texto_centralizado(5.41, 10.19, 0.68, &negrito, 9.0, "DANFSe v2.0");
+            p.texto_centralizado(5.41, 10.19, 0.68, &negrito, 9.0, "DANFSe v2.1");
             p.texto_centralizado(5.41, 10.19, 1.02, &negrito, 9.0, "Documento Auxiliar da NFS-e");
         }
         Modo::Previa { .. } => {
@@ -614,7 +614,7 @@ fn desenhar(
                     &[
                         c(0, 1, "Benefício Municipal", &i.beneficio),
                         c(1, 2, "Cálculo do BM", &i.calculo_beneficio),
-                        c(2, 3, "Total Deduções/Reduções", &i.deducoes),
+                        c(2, 3, "Total de Ajustes (Deduções/Reduções)", &i.deducoes),
                         c(3, 4, "Desconto Incondicionado", &i.desconto_incondicionado),
                     ],
                 );
@@ -683,8 +683,8 @@ fn desenhar(
     y += LINHA;
     for linha in [
         [
-            ("Exclusões e Reduções da Base de Cálculo", &t.exclusoes),
-            ("Base de Cálculo Após Exclusões e Reduções", &t.base_calculo),
+            ("Ajustes da Base de Cálculo", &t.exclusoes),
+            ("Base de Cálculo Após Ajustes", &t.base_calculo),
             ("Red. Alíquota IBS / Red. Alíquota CBS", &t.reducoes),
             ("Alíquota - IBS UF / IBS Mun", &t.aliquotas_ibs),
         ],

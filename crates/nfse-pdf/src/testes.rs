@@ -62,7 +62,7 @@ fn le_os_campos_da_nfse() {
     assert!(d.federal.mostrar_pis_cofins);
     assert!(
         d.informacoes_complementares
-            .ends_with("Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Simples Nacional: 11,48%")
+            .ends_with("Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%")
     );
 }
 
@@ -149,7 +149,7 @@ fn corta_e_quebra_pelo_tamanho_real() {
 fn corte_das_informacoes_complementares_preserva_os_totais() {
     let f = fontes().conteudo;
     let largura = 19.0;
-    let fim = "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Simples Nacional: 11,48%";
+    let fim = "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%";
     let texto = format!("{} | {fim}", "OBSERVAÇÃO LONGA DO CONTRIBUINTE ".repeat(60));
     let linhas = linhas_que_cabem(&f, &texto, Some(fim), largura, 4);
     assert_eq!(linhas.len(), 4);
@@ -255,10 +255,48 @@ fn danfse_continua_com_qr_e_titulo() {
     let d = dados::ler(NFSE).unwrap();
     let (_, registro) = renderizar(&d, &Opcoes::default(), &fontes(), Modo::Nfse).unwrap();
     assert!(registro.qr);
-    assert!(registro.textos.iter().any(|t| t == "DANFSe v2.0"));
+    // CA1 (spec 0010): título do modelo v2.1 da NT 008 v1.03.
+    assert!(registro.textos.iter().any(|t| t == "DANFSe v2.1"));
+    assert!(!texto(&registro).contains("DANFSe v2.0"));
     assert!(texto(&registro).contains("autenticidade"));
     assert!(!registro.textos.iter().any(|t| t == "PRÉVIA"));
     assert!(!texto(&registro).contains("Prévia gerada em"));
+}
+
+// ---------- DANFSe v2.1 (spec 0010) ----------
+
+fn desenhado(xml: &str) -> Registro {
+    let d = dados::ler(xml).unwrap();
+    renderizar(&d, &Opcoes::default(), &fontes(), Modo::Nfse).unwrap().1
+}
+
+#[test]
+fn rotulos_da_v2_1() {
+    // CA2 (rótulos) e CA6: a nota com dedução do ISSQN mostra a linha do benefício.
+    let xml = NFSE.replacen("</vServPrest>", "</vServPrest><vDedRed><vDR>10.00</vDR></vDedRed>", 1);
+    let registro = desenhado(&xml);
+    let textos = &registro.textos;
+    for rotulo in [
+        "Ajustes da Base de Cálculo",
+        "Base de Cálculo Após Ajustes",
+        "Total de Ajustes (Deduções/Reduções)",
+    ] {
+        assert!(textos.iter().any(|t| t == rotulo), "{rotulo}: {textos:?}");
+    }
+    let t = texto(&registro);
+    assert!(!t.contains("Exclusões e Reduções"), "{t}");
+    assert!(!t.contains("Total Deduções/Reduções"), "{t}");
+    assert_eq!(dados::ler(&xml).unwrap().issqn.unwrap().deducoes, "R$ 10,00");
+}
+
+#[test]
+fn totais_aproximados_do_simples() {
+    // CA7 (nota 12 da NT 008 v1.03).
+    let d = dados::ler(NFSE).unwrap();
+    assert_eq!(
+        d.totais_tributos,
+        "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Alíquota no Simples Nacional: 11,48%"
+    );
 }
 
 // ---------- locação (spec 0007) ----------

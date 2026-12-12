@@ -13,6 +13,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 - Notas emitidas → **Data do pagamento**: muda a data que vai para o arquivo do Carnê-Leão sem mexer na nota.
 - Empresas → Exportar e Importar: o arquivo `.nfemp` leva a seção Receita Saúde e o beneficiário das recorrências; arquivos gerados antes desta versão continuam importando.
 - DANFSe: o destinatário da operação aparece também nas notas do leiaute NT 009.
+- DANFSe no modelo v2.1 da NT 008 v1.03: o título passa a "DANFSe v2.1"; no IBS/CBS, os rótulos passam a "Ajustes da Base de Cálculo" e "Base de Cálculo Após Ajustes"; no ISSQN, "Total de Ajustes (Deduções/Reduções)"; e os totais aproximados do Simples saem como "Alíquota no Simples Nacional: X%".
 
 ## 1.23.0
 

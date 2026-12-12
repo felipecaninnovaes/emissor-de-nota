@@ -732,7 +732,7 @@ fn totais_aproximados(trib: Option<Node>) -> String {
         );
     }
     if let Some(sn) = tot.and_then(|t| txt(t, &["pTotTribSN"])) {
-        return format!("{prefixo} Simples Nacional: {}", percentual(sn));
+        return format!("{prefixo} Alíquota no Simples Nacional: {}", percentual(sn));
     }
     format!("{prefixo} não informados (Decreto 8.264/2014)")
 }
