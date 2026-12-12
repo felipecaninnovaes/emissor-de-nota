@@ -12,3 +12,4 @@ Uma pasta por mudança: `NNNN-slug/` com `spec.md` (o quê/por quê), `plan.md` 
 | [0008](0008-dps-incerta-com-certificado-vencido/spec.md) | DPS incerta presa com certificado vencido | aprovada |
 | [0009](0009-exportacao-receita-saude/spec.md) | Exportação para o Receita Saúde (Carnê-Leão) | implementada |
 | [0010](0010-danfse-nt-008-v1-03/spec.md) | DANFSe padrão na NT 008 v1.03 | implementada |
+| [0011](0011-reformulacao-das-configuracoes/spec.md) | Reformulação da tela de Configurações | aprovada |

@@ -1,4 +1,4 @@
-# 0010 — Reformulação da tela de Configurações
+# 0011 — Reformulação da tela de Configurações
 
 - **Status:** aprovada <!-- rascunho | aprovada | implementada | abandonada -->
 - **Autor:** Felipe CN
@@ -107,3 +107,4 @@ Não há teste automatizado de interface no projeto. Cada critério vira um pass
 |---|---|---|
 | 2026-12-12 | Rascunho | Entrevista sobre a tela de Configurações poluída |
 | 2026-12-12 | Aprovada | Revisão do resumo pelo usuário |
+| 2026-12-12 | Renumerada de 0010 para 0011 | O 0010 já estava em uso pela spec do DANFSe na main |
