@@ -83,7 +83,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA2, CA3; caso de borda "servidor da nuvem fora do ar" (selo em atenção, a tela abre sem esperar).
   - Verificar: `just check` e o roteiro CA2–CA3.
 
-- [ ] **T8** — Fechamento da spec
+- [x] **T8** — Fechamento da spec
   - Requisitos: todos (conferência)
   - Arquivos: `docs/specs/0011-reformulacao-das-configuracoes/spec.md` (status `implementada`), `docs/specs/README.md`, `docs/arquitetura.md` (só se a lista de módulos da UI estiver lá).
   - Teste: o roteiro CA1–CA19 inteiro mais uma vez, com `just run`; `/review`.
@@ -91,3 +91,6 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
 
 ## Notas de desvio
 <!-- T#: o que mudou em relação ao plano e por quê -->
+- T7: em vez de um `atualizarSelos()` central em `configuracoes.js`, o módulo `js/selos.js` expõe `marcarSelo()` e cada carregador marca a própria seção (todo salvar recarrega a seção). Assim os módulos de config não precisam importar `configuracoes.js`, o que criaria ciclo. Sem `atualizacaoDisponivel()`: `procurarAtualizacao` marca o selo de Sobre.
+- T8: o roteiro final achou duas falhas, corrigidas: tamanho do texto e densidade sem confirmação (CA8), e linhas de botões rolando para o lado a 150% em janela estreita (CA19).
+- T8 (/review): "Enviar teste" com falha deixava o rastreio do e-mail sem referência (corrigido: relê logo depois de salvar). Faltava o "resumo da situação" do R2 em Backup (acrescentado, `#resumo-backup`). Ficaram como sugestão, sem correção nesta spec: estado sem rastreio se a releitura local falhar depois de salvar; link `data-ir` clicado durante o cancelamento em lote navega só no fim; "Continuar" com a lista da nuvem ainda carregando; erro da restauração depois de fechar o diálogo com Esc durante o "Restaurando...".
