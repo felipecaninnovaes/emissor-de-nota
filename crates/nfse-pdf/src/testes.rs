@@ -464,3 +464,73 @@ fn previa_deixa_os_ajustes_da_base_em_traco() {
     assert_eq!(d.totais.desconto_incondicionado, "R$ 10,00", "o desconto foi lido");
     assert_eq!(d.ibs_cbs.ajustes_base, TRACO);
 }
+
+// ---------- obra e imóvel nas Informações Complementares (spec 0010, R7 e R8) ----------
+
+#[test]
+fn obra_nas_informacoes_complementares() {
+    // CA10 (nota 9).
+    let obra = "<obra><inscImobFisc>01.02.003.0004</inscImobFisc><cObra>OBRA123</cObra><cCIB>CIB9876</cCIB></obra>";
+    let xml = NFSE.replacen("</cServ>", &format!("</cServ>{obra}"), 1);
+    let info = dados::ler(&xml).unwrap().informacoes_complementares;
+    for trecho in [
+        "Inf. Obra - Cód. Obra: OBRA123",
+        "Inf. Obra - CIB: CIB9876",
+        "Insc. Imob.: 01.02.003.0004",
+    ] {
+        assert!(info.contains(trecho), "{trecho}: {info}");
+    }
+    assert!(!info.contains("Cod. Obra:"), "{info}");
+
+    let por_endereco =
+        "<obra><end><CEP>15800000</CEP><xLgr>RUA DA OBRA</xLgr><nro>1</nro><xBairro>CENTRO</xBairro></end></obra>";
+    let xml = NFSE.replacen("</cServ>", &format!("</cServ>{por_endereco}"), 1);
+    let info = dados::ler(&xml).unwrap().informacoes_complementares;
+    assert!(info.contains("Inf. Obra - CEP: 15.800-000"), "{info}");
+
+    let exterior = "<obra><end><endExt><cEndPost>10115</cEndPost><xCidade>BERLIM</xCidade><xEstProvReg>BE</xEstProvReg></endExt>\
+        <xLgr>STRASSE</xLgr><nro>1</nro><xBairro>MITTE</xBairro></end></obra>";
+    let xml = NFSE.replacen("</cServ>", &format!("</cServ>{exterior}"), 1);
+    let info = dados::ler(&xml).unwrap().informacoes_complementares;
+    assert!(info.contains("Inf. Obra - CEP Ext.: 10115"), "{info}");
+}
+
+#[test]
+fn imovel_sem_locacao_nas_informacoes_complementares() {
+    // CA11 (nota 10): XSD v1.02, com CIB e CEP em cada `gUnidImob`.
+    let imovel = "<imovel><cMun>3511102</cMun><gUnidImob><inscImobFisc>05.06.007.0008</inscImobFisc><cCIB>CIB1111</cCIB></gUnidImob>\
+        <gUnidImob><end><CEP>15800000</CEP><xLgr>RUA EXEMPLO</xLgr><nro>10</nro><xBairro>CENTRO</xBairro></end></gUnidImob></imovel>";
+    let d = dados::ler_previa(&com_no_ibscbs(&dps_de_teste(), imovel), &complemento()).unwrap();
+    let info = &d.informacoes_complementares;
+    for trecho in [
+        "Inf. Imóvel - CIB: CIB1111",
+        "Inf. Imóvel - CEP: 15.800-000",
+        "Insc. Imob.: 05.06.007.0008",
+    ] {
+        assert!(info.contains(trecho), "{trecho}: {info}");
+    }
+    assert!(
+        !info.contains("Unid. 1:"),
+        "sem locação, sem o texto da locação: {info}"
+    );
+
+    // Forma que a NT descreve, com os campos direto no `imovel`.
+    let direto = "<imovel><inscImobFisc>09.09.009.0009</inscImobFisc><end><CEP>15800000</CEP><xLgr>RUA EXEMPLO</xLgr>\
+        <nro>10</nro><xBairro>CENTRO</xBairro></end></imovel>";
+    let d = dados::ler_previa(&com_no_ibscbs(&dps_de_teste(), direto), &complemento()).unwrap();
+    let info = &d.informacoes_complementares;
+    assert!(info.contains("Inf. Imóvel - CEP: 15.800-000"), "{info}");
+    assert!(info.contains("Insc. Imob.: 09.09.009.0009"), "{info}");
+}
+
+#[test]
+fn locacao_continua_com_o_texto_de_hoje() {
+    // CA11: com `gLocacao`, nada de "Inf. Imóvel" (a locação vai para o DANFSe Especial em outra spec).
+    let d = dados::ler_previa(&com_no_ibscbs(&dps_de_teste(), IMOVEL), &complemento()).unwrap();
+    let info = &d.informacoes_complementares;
+    assert!(!info.contains("Inf. Imóvel"), "{info}");
+    assert!(
+        info.contains("Unid. 1: CIB ABCD1234, Insc. Imob. 01.02.003.0004, Ajustes: Tributos R$ 120,00"),
+        "{info}"
+    );
+}

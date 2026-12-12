@@ -1158,12 +1158,36 @@ fn complementares(dps: Node, sefin: &Sefin, municipios: &Municipios) -> (String,
     add("Inf. Cont.:", info.and_then(|i| txt(i, &["xInfComp"])));
     add("NFS-e Subst.:", txt(dps, &["subst", "chSubstda"]));
     add("Doc. Ref.:", info.and_then(|i| txt(i, &["docRef"])));
-    add("Cod. Obra:", serv.and_then(|s| txt(s, &["obra", "cObra"])));
+    // Nota 9: cada campo da obra como "Inf. Obra - <campo>:".
+    let obra = serv.and_then(|s| filho(s, "obra"));
+    add("Inf. Obra - Cód. Obra:", obra.and_then(|o| txt(o, &["cObra"])));
+    add("Inf. Obra - CIB:", obra.and_then(|o| txt(o, &["cCIB"])));
+    let cep_obra = obra.and_then(|o| txt(o, &["end", "CEP"])).map(cep);
+    add("Inf. Obra - CEP:", cep_obra.as_deref());
     add(
-        "Insc. Imob.:",
-        serv.and_then(|s| txt(s, &["obra", "inscImobFisc"]))
-            .or_else(|| ibscbs_dps.and_then(|i| txt(i, &["imovel", "inscImobFisc"]))),
+        "Inf. Obra - CEP Ext.:",
+        obra.and_then(|o| txt(o, &["end", "endExt", "cEndPost"])),
     );
+    // Nota 10: imóvel fora da locação (a locação tem texto próprio, em `locacao`). A NT descreve
+    // CIB, CEP e inscrição direto no `imovel`; no XSD v1.02 eles ficam em cada `gUnidImob`.
+    let imoveis: Vec<Node> = ibscbs_dps
+        .and_then(|i| filho(i, "imovel"))
+        .filter(|im| filho(*im, "gLocacao").is_none())
+        .map(|im| {
+            std::iter::once(im)
+                .chain(im.children().filter(|n| n.has_tag_name("gUnidImob")))
+                .collect()
+        })
+        .unwrap_or_default();
+    for im in &imoveis {
+        add("Inf. Imóvel - CIB:", txt(*im, &["cCIB"]));
+        let cep_imovel = txt(*im, &["end", "CEP"]).map(cep);
+        add("Inf. Imóvel - CEP:", cep_imovel.as_deref());
+    }
+    add("Insc. Imob.:", obra.and_then(|o| txt(o, &["inscImobFisc"])));
+    for im in &imoveis {
+        add("Insc. Imob.:", txt(*im, &["inscImobFisc"]));
+    }
     for (rotulo, v) in &locacao {
         add(rotulo, Some(v));
     }
