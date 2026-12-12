@@ -47,11 +47,11 @@ R9: cada carregador (`carregarEmail`, `carregarBackup`, `carregarNuvem`, pasta d
 
 Erro do comando aparece junto do campo de senha quando o texto do erro diz "senha" (o `ErroCofre::SenhaIncorreta` vira "senha mestra incorreta"). Fora disso, aparece no `.erro` do diálogo, que continua aberto. No `close`, o diálogo limpa a senha e volta à etapa 1. Os campos `#restaurar-*`, `#nuvem-senha` e `#lista-nuvem` saem da seção Backup.
 
-**Selos (R3).** Cada botão do submenu tem um `span.selo-secao` com texto ("não configurado", "atenção", "ok", "nova versão") e classe de cor, para o estado não depender só da cor. `atualizarSelos()` roda no fim de `carregarConfiguracoes` e depois de cada salvar, a partir do que os carregadores já leram:
+**Selos (R3).** Cada botão do submenu tem um `span.selo-secao` com texto ("não configurado", "atenção", "ok", "nova versão") e classe de cor, para o estado não depender só da cor. Na implementação, em vez de um `atualizarSelos()` central (que importaria todos os módulos de config), o módulo `js/selos.js` exporta `marcarSelo(secao, situacao)`, e cada carregador marca o selo da própria seção com o que acabou de ler. Como todo salvar recarrega a seção, isso cobre "ao abrir a tela e depois de salvar":
 - e-mail: `config.servidor` vazio;
 - backup: pasta, mais `mostrarSituacaoNuvem` com `ativo` ou erro, também quando a resposta assíncrona da nuvem chega depois;
 - certificados: `dias_para_vencer <= 30`;
-- sobre: `atualizacao` de `js/atualizacao.js`, exportado por uma função `atualizacaoDisponivel()`.
+- sobre: `procurarAtualizacao` (`js/atualizacao.js`) marca o selo quando a resposta chega.
 
 **Diagnóstico recolhido (R15).** `#texto-diagnostico` fica `hidden`. "Ver diagnóstico" o mostra (`aria-expanded`); "Copiar diagnóstico" continua chamando `carregarDiagnostico` e copiando, sem mostrar.
 
@@ -78,7 +78,7 @@ Erro do comando aparece junto do campo de senha quando o texto do erro diz "senh
 | `crates/app/ui/js/preferencias.js` | F1, guarda em Alt+N e Ctrl+N | R8, R14 |
 | `crates/app/ui/js/tabela.js` | guarda no `data-ir` | R8 |
 | `crates/app/ui/js/trava.js`, `emitir.js`, `lote.js`, `notas.js` | chamadas de `atualizarAvisoPendencias`; aviso de backup com seção | R5, R12 |
-| `crates/app/ui/js/atualizacao.js` | `atualizacaoDisponivel()` para o selo de Sobre | R3 |
+| `crates/app/ui/js/atualizacao.js`, `crates/app/ui/js/selos.js` (novo) | `marcarSelo` e o selo de Sobre ao procurar atualização | R3 |
 | `crates/app/ui/index.html` | seção reorganizada; `dlg-pendencias`, `dlg-atalhos`, `dlg-restaurar`; textos de "Configurações > E-mail" | R1, R2, R5, R6, R10, R11, R14 |
 | `crates/app/ui/app.js` | importa os módulos novos | — |
 | `crates/app/ui/estilo.css` | submenu, selos, painel, abas, `.como-funciona`, linha estreita | R1, R3, R16 |

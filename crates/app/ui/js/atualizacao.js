@@ -6,6 +6,7 @@ import { emissaoEmCurso } from "./emitir.js";
 import { cancelamentoEmCurso } from "./notas.js";
 import { loteEmAndamento } from "./lote.js";
 import { planilhaEmAndamento } from "./planilha.js";
+import { marcarSelo } from "./selos.js";
 
 let atualizacao = null; // { versao, notas } da Release mais nova, se houver
 
@@ -23,6 +24,7 @@ export async function procurarAtualizacao(silencioso) {
     return;
   }
   mostrarSituacaoAtualizacao(atualizacao ? `Versão ${atualizacao.versao} disponível.` : "O sistema está na versão mais nova.");
+  marcarSelo("sobre", atualizacao ? "nova-versao" : null);
   if (atualizacao && !$("#aviso-atualizacao")) {
     $("#alertas").insertAdjacentHTML(
       "beforeend",

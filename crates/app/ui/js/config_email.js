@@ -3,6 +3,7 @@
 import { $, $$, chamar, invoke, toast, vazio } from "./util.js";
 import { lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
 import { rastrear } from "./alteracoes.js";
+import { marcarSelo } from "./selos.js";
 
 /** Alteração não salva no formulário de e-mail (o campo do teste não conta: não é gravado). */
 export const rastreioEmail = rastrear({
@@ -15,6 +16,7 @@ export const rastreioEmail = rastrear({
 /** Preenche o formulário com o que está salvo; com alteração não salva, deixa como está. */
 export async function carregarEmail() {
   const { config, tem_senha } = await invoke("obter_email");
+  marcarSelo("email", config.servidor?.trim() ? null : "nao-configurado");
   if (rastreioEmail.mudou()) return;
   const form = $("#form-email");
   preencherForm(form, { ...config, senha: "", usuario: config.usuario ?? "", nome_remetente: config.nome_remetente ?? "" });

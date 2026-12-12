@@ -73,12 +73,12 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA11 (com um `.nfbk` de teste, nunca o banco real), CA12, CA13; caso de borda "erro antes de reiniciar reabilita o botão".
   - Verificar: `just check` e o roteiro CA11–CA13.
 
-- [ ] **T7** — Selos de situação no submenu
+- [x] **T7** — Selos de situação no submenu
   - Requisitos: R3
   - Arquivos:
     - `crates/app/ui/js/configuracoes.js` (`atualizarSelos` ao carregar e depois de salvar);
     - `crates/app/ui/js/config_email.js`, `crates/app/ui/js/config_backup.js` (devolvem o que o selo precisa; a resposta assíncrona da nuvem atualiza o selo);
-    - `crates/app/ui/js/atualizacao.js` (`atualizacaoDisponivel()`);
+    - `crates/app/ui/js/atualizacao.js` (marca o selo de Sobre), `crates/app/ui/js/selos.js` (novo, `marcarSelo`);
     - `crates/app/ui/estilo.css` (`.selo-secao`, também em `forced-colors`), `CHANGELOG.md`.
   - Teste: CA2, CA3; caso de borda "servidor da nuvem fora do ar" (selo em atenção, a tela abre sem esperar).
   - Verificar: `just check` e o roteiro CA2–CA3.

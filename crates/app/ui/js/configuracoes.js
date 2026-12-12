@@ -8,6 +8,7 @@ import { gravarPreferencia, lerPreferencia } from "./navegacao.js";
 import { importarCertificado } from "./empresas.js";
 import { carregarEmail } from "./config_email.js";
 import { liberarSaida, rastrear } from "./alteracoes.js";
+import { marcarSelo } from "./selos.js";
 import { carregarBackup, carregarNuvem } from "./config_backup.js";
 
 // ---------------------------------------------------------------- seções e submenu
@@ -64,6 +65,7 @@ export async function carregarConfiguracoes() {
 /** Cartão do certificado do escritório (spec 0005): titular, documento, validade e quem o usa. */
 async function carregarCertificadoEscritorio() {
   const c = await chamar("obter_certificado_escritorio");
+  marcarSelo("certificados", c && c.dias_para_vencer <= 30 ? "atencao" : null);
   const quadro = $("#cert-escritorio");
   $("#importar-cert-escritorio").textContent = c ? "Trocar" : "Importar";
   $("#remover-cert-escritorio").hidden = !c;

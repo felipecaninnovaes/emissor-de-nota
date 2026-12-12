@@ -3,6 +3,12 @@
 import { $, $$, chamar, esc, invoke, mostrarErro, toast } from "./util.js";
 import { confirmar, limparErro, limparErros, mostrarErros } from "./formularios.js";
 import { rastrear } from "./alteracoes.js";
+import { marcarSelo } from "./selos.js";
+
+// Selo de Backup: atenção sem pasta salva ou com problema na nuvem configurada (inativa ou sem conexão).
+let pastaBackupSalva = false;
+let problemaNaNuvem = false;
+const atualizarSeloBackup = () => marcarSelo("backup", pastaBackupSalva && !problemaNaNuvem ? "ok" : "atencao");
 
 /** Alteração não salva na pasta do backup. */
 const rastreioBackup = rastrear({
@@ -15,6 +21,8 @@ const rastreioBackup = rastrear({
 /** Situação do backup local; com a pasta alterada e não salva, o campo fica como está. */
 export async function carregarBackup() {
   const b = await invoke("obter_backup");
+  pastaBackupSalva = !!b.pasta?.trim();
+  atualizarSeloBackup();
   if (!rastreioBackup.mudou()) {
     $("#pasta-backup").value = b.pasta;
     rastreioBackup.marcarSalvo();
@@ -83,7 +91,10 @@ export async function carregarNuvem() {
   }
 }
 
+/** Situação da nuvem; `situacao` nula e sem erro: ainda sem resposta (ou nuvem não configurada). */
 function mostrarSituacaoNuvem(situacao, erro) {
+  problemaNaNuvem = !!erro || (!!situacao && !situacao.ativo);
+  atualizarSeloBackup();
   $("#nuvem-inativa").hidden = !situacao || situacao.ativo;
   const partes = [];
   if (situacao) partes.push(`Cliente: ${situacao.cliente}. Assinatura ${situacao.ativo ? "ativa" : "inativa"}.`);
