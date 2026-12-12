@@ -1,6 +1,6 @@
 // Configurações → E-mail: conta SMTP que envia as notas, envio automático, teste e modelos.
 
-import { $, chamar, invoke, toast, vazio } from "./util.js";
+import { $, $$, chamar, invoke, toast, vazio } from "./util.js";
 import { lerForm, limparErro, limparErros, mostrarErros, preencherForm, validarCampos } from "./formularios.js";
 
 export async function carregarEmail() {
@@ -37,12 +37,58 @@ function lerConfigEmail() {
   };
 }
 
-/** Confere os campos do e-mail (e, no teste, o destinatário); devolve false e marca o erro se algo está errado. */
+// ---------------------------------------------------------------- abas dos modelos
+
+const abas = () => $$('#form-email [role="tab"]');
+
+/** Mostra a aba do modelo (`aba` é o botão); `focar` leva o foco a ela (troca pelo teclado). */
+function mostrarAba(aba, focar = false) {
+  for (const a of abas()) {
+    const ativa = a === aba;
+    a.setAttribute("aria-selected", String(ativa));
+    a.tabIndex = ativa ? 0 : -1;
+    $(`#${a.getAttribute("aria-controls")}`).hidden = !ativa;
+  }
+  if (focar) aba.focus();
+}
+
+for (const a of abas()) {
+  a.addEventListener("click", () => mostrarAba(a));
+  // setas, Home e End trocam de aba, como nas abas do sistema
+  a.addEventListener("keydown", (ev) => {
+    const lista = abas();
+    const i = lista.indexOf(a);
+    const destino = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: lista.length - 1 }[ev.key];
+    if (destino === undefined) return;
+    ev.preventDefault();
+    mostrarAba(lista[(destino + lista.length) % lista.length], true);
+  });
+}
+
+/**
+ * Confere os campos do e-mail (e, no teste, o destinatário); devolve false e marca o erro se algo
+ * está errado. `validarCampos` ignora campo escondido, então cada aba é mostrada para ser conferida;
+ * com erro numa aba, ela fica visível, senão volta a que estava.
+ */
 function emailConfigOk(...extras) {
   const form = $("#form-email");
+  const teste = $("#email-teste");
   limparErros(form);
   for (const el of extras) limparErro(el);
-  const erros = [...validarCampos(form), ...extras.flatMap((el) => validarCampos(el.parentElement).filter((e) => e.el === el))];
+  const fora = validarCampos(form).filter((e) => !e.el.closest('[role="tabpanel"]') && e.el !== teste);
+  const visivel = abas().find((a) => a.getAttribute("aria-selected") === "true");
+  const nasAbas = [];
+  for (const a of abas()) {
+    mostrarAba(a);
+    nasAbas.push(...validarCampos($(`#${a.getAttribute("aria-controls")}`)).map((e) => ({ ...e, aba: a })));
+  }
+  const abaComErro = nasAbas[0]?.aba;
+  mostrarAba(abaComErro ?? visivel);
+  const erros = [
+    ...fora,
+    ...nasAbas.filter((e) => e.aba === abaComErro),
+    ...extras.flatMap((el) => validarCampos(el.parentElement).filter((e) => e.el === el)),
+  ];
   if (erros.length) mostrarErros(erros);
   return !erros.length;
 }

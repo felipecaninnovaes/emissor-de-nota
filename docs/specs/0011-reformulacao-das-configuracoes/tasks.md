@@ -40,7 +40,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA1, CA4, CA5, CA19 (zoom de 100% e 150%, densidade confortável e compacta).
   - Verificar: `just check` e o roteiro CA1, CA4, CA5, CA19.
 
-- [ ] **T4** — Ajuda curta, "Como funciona", abas dos modelos de e-mail e diagnóstico recolhido
+- [x] **T4** — Ajuda curta, "Como funciona", abas dos modelos de e-mail e diagnóstico recolhido
   - Requisitos: R2 (abas), R6, R15
   - Arquivos:
     - `crates/app/ui/index.html` (uma frase por bloco mais `details.como-funciona`; `tablist` "Nota emitida" / "Nota cancelada"; `#texto-diagnostico` oculto e botão "Ver diagnóstico");

@@ -4,6 +4,7 @@ Histórico das versões do aplicativo (`emissor-nfse`), reconstruído a partir d
 
 ## Não publicado
 
+- Configurações: cada bloco mostra uma frase de ajuda, com a explicação completa em **Como funciona**. Os modelos de e-mail ficam em duas abas, **Nota emitida** e **Nota cancelada**; ao salvar, um erro na aba escondida abre a aba e aparece junto do campo. Em Sobre, o diagnóstico fica recolhido: **Copiar diagnóstico** copia sem mostrar, e **Ver diagnóstico** abre o texto.
 - Configurações: a tela passa a ter um submenu com as seções Geral, E-mail, Backup, Certificados, Avançado e Sobre, uma por vez, e abre na última seção usada. O aviso **Backup desligado** leva direto a Backup, e as dicas de e-mail em Notas emitidas e no cancelamento levam a Configurações > E-mail. Em janela estreita, o submenu fica acima do conteúdo.
 - Atalhos de teclado: a lista sai de Configurações e abre num diálogo com **F1**, em qualquer tela, ou pelo botão **Atalhos de teclado**. O cartão "Certificados vencendo (60 dias)" de Configurações foi retirado: o carimbo em Empresas e o aviso na abertura continuam mostrando os que vencem em 30 dias.
 - Envios sem resposta da Sefin: saem de Configurações e viram um aviso no topo de todas as telas, com a contagem de todas as empresas. **Ver** abre a lista com **Verificar** e **Encerrar sem verificar**, como antes. O aviso é recalculado ao abrir e depois de cada emissão, lote, planilha, verificação ou encerramento.

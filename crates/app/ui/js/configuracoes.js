@@ -182,6 +182,14 @@ async function carregarDiagnostico() {
   $("#log-detalhado").checked = d.detalhado;
 }
 
+// O texto fica recolhido: "Copiar diagnóstico" copia sem mostrar; "Ver diagnóstico" mostra.
+$("#ver-diagnostico").addEventListener("click", (ev) => {
+  const bloco = $("#bloco-diagnostico");
+  bloco.hidden = !bloco.hidden;
+  ev.currentTarget.setAttribute("aria-expanded", String(!bloco.hidden));
+  ev.currentTarget.textContent = bloco.hidden ? "Ver diagnóstico" : "Ocultar diagnóstico";
+});
+
 $("#atualizar-diagnostico").addEventListener("click", () => carregarDiagnostico().catch((e) => toast(String(e), true)));
 
 $("#copiar-diagnostico").addEventListener("click", async () => {

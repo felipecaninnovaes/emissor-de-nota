@@ -571,6 +571,7 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
   :focus-visible { outline: 2px solid Highlight; }
   nav button.ativo { outline: 2px solid CanvasText; outline-offset: -2px; box-shadow: none; }
   .config-menu button[aria-current] { outline: 2px solid CanvasText; outline-offset: -2px; box-shadow: none; }
+  .abas [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
   .resultados [aria-selected="true"], .menu button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   tbody tr.marcada { outline: 2px solid Highlight; outline-offset: -2px; }
   .selo { border-color: CanvasText; }
@@ -610,6 +611,22 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
   font-family: var(--font-condensed); font-size: 0.8125rem; line-height: 1rem; letter-spacing: 0.08em; text-transform: uppercase;
   margin: 0 0 var(--espaco-4); font-weight: 600; padding-bottom: var(--espaco-2); border-bottom: 1px solid var(--fio);
 }
+.config-paineis form > .acoes { margin: 0 0 var(--espaco-4); }
+.config-paineis .teste-email { max-width: 30rem; }
+/* explicação longa de cada bloco, recolhida */
+.como-funciona { margin-top: var(--espaco-1); }
+.como-funciona summary { cursor: pointer; color: var(--caneta); font-size: 0.7812rem; line-height: 1.125rem; width: fit-content; }
+.como-funciona summary:focus-visible { outline: 2px solid var(--caneta); outline-offset: 2px; }
+.como-funciona p.ajuda { margin-top: var(--espaco-1); }
+/* abas dos modelos de e-mail */
+.abas { display: flex; gap: var(--espaco-1); border-bottom: 1px solid var(--fio); margin-bottom: var(--espaco-3); }
+.abas [role="tab"] {
+  all: unset; cursor: pointer; padding: var(--espaco-2) var(--espaco-3); font-size: 0.875rem; color: var(--tinta-suave);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.abas [role="tab"]:hover { color: var(--tinta); }
+.abas [role="tab"]:focus-visible { outline: 2px solid var(--caneta); outline-offset: -2px; }
+.abas [role="tab"][aria-selected="true"] { color: var(--tinta); font-weight: 600; border-bottom-color: var(--caneta); }
 /* janela estreita (o menu principal recolhe sozinho): o submenu vai para cima, numa linha que quebra */
 .janela-estreita .config { grid-template-columns: minmax(0, 1fr); gap: var(--espaco-3); }
 .janela-estreita .config-menu { flex-direction: row; flex-wrap: wrap; position: static; }

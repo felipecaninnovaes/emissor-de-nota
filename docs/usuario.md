@@ -110,7 +110,7 @@ O texto do e-mail não é guardado: a nota registra só o nome do arquivo (ou "t
 
 ## Configurações
 
-A tela tem um submenu com seis seções, uma por vez: **Geral**, **E-mail**, **Backup**, **Certificados**, **Avançado** e **Sobre**. Ela abre na última seção usada nesta máquina (na primeira vez, Geral). O aviso **Backup desligado** leva direto a Backup, e as dicas "Configurações > E-mail" de Notas emitidas e do cancelamento levam a E-mail. Em janela estreita, o submenu fica acima do conteúdo.
+A tela tem um submenu com seis seções, uma por vez: **Geral**, **E-mail**, **Backup**, **Certificados**, **Avançado** e **Sobre**. Ela abre na última seção usada nesta máquina (na primeira vez, Geral). O aviso **Backup desligado** leva direto a Backup, e as dicas "Configurações > E-mail" de Notas emitidas e do cancelamento levam a E-mail. Em janela estreita, o submenu fica acima do conteúdo. Cada bloco tem uma frase de ajuda; a explicação completa fica em **Como funciona**, embaixo dela.
 
 **Geral**
 
@@ -120,7 +120,8 @@ A tela tem um submenu com seis seções, uma por vez: **Geral**, **E-mail**, **B
 
 **E-mail**
 
-- Servidor SMTP da conta que envia as notas; **Enviar teste**. Pode enviar sozinho depois de cada emissão. A nota cancelada tem assunto e mensagem próprios, com as mesmas variáveis e também `{motivo}` e `{justificativa}`, lidos do evento de cancelamento (inclusive da nota cancelada no portal e registrada por **Conferir cancelamentos**). Segurança "Nenhuma" (sem cifra) só serve para servidor da rede local sem login: com usuário preenchido é recusada, porque a senha iria aberta pela rede.
+- **Conta**: servidor SMTP da conta que envia as notas; **Enviar teste**. Pode enviar sozinho depois de cada emissão.
+- **Modelos**, em duas abas: **Nota emitida** e **Nota cancelada**. A nota cancelada tem assunto e mensagem próprios, com as mesmas variáveis e também `{motivo}` e `{justificativa}`, lidos do evento de cancelamento (inclusive da nota cancelada no portal e registrada por **Conferir cancelamentos**). Segurança "Nenhuma" (sem cifra) só serve para servidor da rede local sem login: com usuário preenchido é recusada, porque a senha iria aberta pela rede.
 
 **Backup**
 
@@ -139,7 +140,7 @@ A tela tem um submenu com seis seções, uma por vez: **Geral**, **E-mail**, **B
 **Sobre**
 
 - **Versão e atualizações**: **Procurar atualizações**, **Atualizar agora** e o botão **Atalhos de teclado**.
-- **Diagnóstico**: versão, sistema, leiautes da DPS e as últimas linhas do log, com **Copiar diagnóstico** e **Abrir pasta de logs**. O log é um arquivo por dia (os 14 mais recentes) com o ciclo de cada emissão e as respostas da Sefin, sem senhas nem o XML completo.
+- **Diagnóstico**: versão, sistema, leiautes da DPS e as últimas linhas do log, com **Copiar diagnóstico** (copia sem mostrar o texto), **Ver diagnóstico** e **Abrir pasta de logs**. O log é um arquivo por dia (os 14 mais recentes) com o ciclo de cada emissão e as respostas da Sefin, sem senhas nem o XML completo.
 - **Código-fonte**: endereço do código da versão instalada (licença AGPL-3.0).
 
 ## Atalhos
