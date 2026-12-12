@@ -540,8 +540,8 @@ fieldset.bloco > .ajuda { margin-top: var(--espaco-3); }
 }
 .toast .fechar:focus-visible { outline: 2px solid var(--sobre-tinta); outline-offset: 2px; }
 
-/* título da tela recebe foco ao trocar de tela (anúncio no leitor de tela), sem anel visível */
-h1[tabindex="-1"]:focus { outline: none; }
+/* título da tela (ou da seção, ou do diálogo) recebe foco ao trocar (anúncio no leitor de tela), sem anel visível */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .ocupado { cursor: progress; }
 
 /* lista da revisão (dt/dd gerados pelo app.js) desenhada como quadro de campos */
@@ -570,6 +570,7 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid Highlight; }
   nav button.ativo { outline: 2px solid CanvasText; outline-offset: -2px; box-shadow: none; }
+  .config-menu button[aria-current] { outline: 2px solid CanvasText; outline-offset: -2px; box-shadow: none; }
   .resultados [aria-selected="true"], .menu button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   tbody tr.marcada { outline: 2px solid Highlight; outline-offset: -2px; }
   .selo { border-color: CanvasText; }
@@ -590,6 +591,29 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--caneta);
 /* ---------- fluidez do dia a dia ---------- */
 .acoes.inicio { justify-content: flex-start; flex-wrap: wrap; }
 .vazio .botao { margin-left: var(--espaco-3); }
+/* ---------- Configurações: submenu de seções e um painel por vez ---------- */
+.config { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: var(--espaco-5); align-items: start; }
+.config-menu { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.config-menu button {
+  all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: var(--espaco-2);
+  padding: calc(0.5rem * var(--densidade)) calc(0.75rem * var(--densidade)); border-radius: var(--raio-fino);
+  font-size: 0.875rem; line-height: 1.25rem; color: var(--tinta-suave);
+}
+.config-menu button:hover { background: var(--folha); color: var(--tinta); }
+.config-menu button:focus-visible { outline: 2px solid var(--caneta); outline-offset: -2px; }
+.config-menu button[aria-current] { background: var(--folha); color: var(--tinta); font-weight: 600; box-shadow: inset 0 0 0 1px var(--fio-forte); }
+.titulo-secao {
+  font-family: inherit; font-size: 1.0625rem; line-height: 1.5rem; letter-spacing: 0; text-transform: none;
+  border-bottom: 0; padding-bottom: 0; margin: 0 0 var(--espaco-3);
+}
+.config-paineis .cartao h3 {
+  font-family: var(--font-condensed); font-size: 0.8125rem; line-height: 1rem; letter-spacing: 0.08em; text-transform: uppercase;
+  margin: 0 0 var(--espaco-4); font-weight: 600; padding-bottom: var(--espaco-2); border-bottom: 1px solid var(--fio);
+}
+/* janela estreita (o menu principal recolhe sozinho): o submenu vai para cima, numa linha que quebra */
+.janela-estreita .config { grid-template-columns: minmax(0, 1fr); gap: var(--espaco-3); }
+.janela-estreita .config-menu { flex-direction: row; flex-wrap: wrap; position: static; }
+
 .atalhos { display: grid; grid-template-columns: max-content 1fr; gap: var(--espaco-2) var(--espaco-5); margin: 0; align-items: baseline; }
 .atalhos dt { white-space: nowrap; }
 .atalhos dd { margin: 0; color: var(--tinta-suave); }

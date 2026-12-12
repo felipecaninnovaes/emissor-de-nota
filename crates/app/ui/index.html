@@ -269,7 +269,7 @@
             <button class="botao" id="conferir-cancelamentos" title="Consulta na Sefin se alguma nota autorizada da lista foi cancelada no portal nacional">Conferir cancelamentos</button>
             <button class="botao" id="abrir-pasta-mes">Abrir pasta</button>
             <button class="botao" id="exportar-receita-saude" hidden title="Gera o arquivo de lote do Carnê-Leão com as notas das empresas de saúde">Receita Saúde</button>
-            <span class="ajuda" id="notas-email-sem-config" hidden>Para enviar e-mail, configure em Configurações &gt; E-mail das notas.</span>
+            <span class="ajuda" id="notas-email-sem-config" hidden>Para enviar e-mail, configure em <a href="#" data-ir="configuracoes/email">Configurações &gt; E-mail</a>.</span>
             <button class="botao" id="notas-email-lote" hidden>Enviar e-mail</button>
             <button class="botao perigo" id="notas-cancelar-lote" hidden>Cancelar selecionadas</button>
           </div>
@@ -466,187 +466,224 @@
       <!-- ---------- configurações ---------- -->
       <section data-tela="configuracoes" hidden>
         <h1 tabindex="-1">Configurações</h1>
-        <div class="cartao">
-          <h2>Aparência</h2>
-          <div class="grade">
-            <div class="c4"><label for="ap-zoom">Tamanho do texto</label><select id="ap-zoom">
-              <option value="0.9">90%</option><option value="1">100% (padrão)</option><option value="1.1">110%</option>
-              <option value="1.25">125%</option><option value="1.4">140%</option><option value="1.5">150%</option></select></div>
-            <div class="c4"><label for="ap-densidade">Densidade</label><select id="ap-densidade">
-              <option value="auto">Automática</option><option value="confortavel">Confortável</option>
-              <option value="compacta">Compacta</option></select></div>
+        <div class="config">
+          <div class="config-menu" role="navigation" aria-label="Seções de Configurações">
+            <button type="button" data-secao="geral">Geral</button>
+            <button type="button" data-secao="email">E-mail</button>
+            <button type="button" data-secao="backup">Backup</button>
+            <button type="button" data-secao="certificados">Certificados</button>
+            <button type="button" data-secao="avancado">Avançado</button>
+            <button type="button" data-secao="sobre">Sobre</button>
           </div>
-          <p class="ajuda">Atalhos: Ctrl + e Ctrl − (ou Ctrl + roda do mouse) mudam o tamanho do texto; Ctrl 0 volta a 100%.
-            A densidade automática fica compacta em janelas com menos de 700 pixels de altura.</p>
-        </div>
-        <div class="cartao">
-          <h2>Emissão</h2>
-          <div class="grade">
-            <div class="c6"><label for="cfg-mes-padrao">Mês de referência sugerido</label><select id="cfg-mes-padrao">
-              <option value="atual">Mês atual (padrão)</option>
-              <option value="anterior">Mês anterior (ex.: mensalidade cobrada depois do mês)</option></select></div>
+          <div class="config-paineis">
+            <div data-secao-painel="geral" hidden>
+              <h2 class="titulo-secao" tabindex="-1">Geral</h2>
+              <div class="cartao">
+                <h3>Aparência</h3>
+                <div class="grade">
+                  <div class="c4"><label for="ap-zoom">Tamanho do texto</label><select id="ap-zoom">
+                    <option value="0.9">90%</option><option value="1">100% (padrão)</option><option value="1.1">110%</option>
+                    <option value="1.25">125%</option><option value="1.4">140%</option><option value="1.5">150%</option></select></div>
+                  <div class="c4"><label for="ap-densidade">Densidade</label><select id="ap-densidade">
+                    <option value="auto">Automática</option><option value="confortavel">Confortável</option>
+                    <option value="compacta">Compacta</option></select></div>
+                </div>
+                <p class="ajuda">Atalhos: Ctrl + e Ctrl − (ou Ctrl + roda do mouse) mudam o tamanho do texto; Ctrl 0 volta a 100%.
+                  A densidade automática fica compacta em janelas com menos de 700 pixels de altura.</p>
+              </div>
+              <div class="cartao">
+                <h3>Emissão</h3>
+                <div class="grade">
+                  <div class="c6"><label for="cfg-mes-padrao">Mês de referência sugerido</label><select id="cfg-mes-padrao">
+                    <option value="atual">Mês atual (padrão)</option>
+                    <option value="anterior">Mês anterior (ex.: mensalidade cobrada depois do mês)</option></select></div>
+                </div>
+                <p class="ajuda">Vale para Emitir nota, Importar planilha, Lote do mês e Recorrentes, e dá para mudar em cada tela.
+                  O mês de referência só entra no texto da nota (<code>{mes_ref}</code> e afins); a competência da nota é sempre a data da emissão.</p>
+              </div>
+              <div class="cartao">
+                <h3>Pasta das notas</h3>
+                <p class="ajuda">Cada nota é gravada em XML e PDF em <code>&lt;pasta&gt;\&lt;EMPRESA - CNPJ&gt;\&lt;AAAA-MM&gt;\</code>.</p>
+                <div class="com-botao linha-campo">
+                  <input id="pasta-saida" aria-label="Pasta das notas">
+                  <button class="botao" id="escolher-pasta-saida" data-escolher="#pasta-saida">Escolher pasta…</button>
+                  <button class="botao" id="salvar-pasta">Salvar</button>
+                  <button class="botao" id="abrir-pasta">Abrir</button>
+                </div>
+              </div>
+            </div>
+            <div data-secao-painel="email" hidden>
+              <h2 class="titulo-secao" tabindex="-1">E-mail</h2>
+              <div class="cartao">
+                <h3>Conta e modelos</h3>
+                <p class="ajuda">A nota (PDF e XML) sai pela conta de e-mail configurada aqui, com o nome da empresa emissora como remetente e
+                  "responder para" o e-mail dela. Destinatários: os "E-mails de envio" do tomador ou, sem eles, o e-mail do cadastro.</p>
+                <form id="form-email" class="grade linha-campo" novalidate>
+                  <div class="c5"><label for="email-servidor">Servidor SMTP</label><input id="email-servidor" name="servidor" placeholder="smtp.gmail.com"></div>
+                  <div class="c2"><label for="email-porta">Porta</label><input id="email-porta" name="porta" type="number" min="1" max="65535" data-formato="porta" class="campo-numero"></div>
+                  <div class="c5"><label for="email-seguranca">Segurança</label><select id="email-seguranca" name="seguranca">
+                    <option value="start_tls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option>
+                    <option value="nenhuma">Nenhuma (só rede local)</option></select></div>
+                  <div class="c6"><label for="email-usuario">Usuário</label><input id="email-usuario" name="usuario" autocomplete="off" placeholder="notas@suaempresa.com.br"></div>
+                  <div class="c6"><label for="email-senha">Senha</label><input id="email-senha" name="senha" type="password" autocomplete="new-password">
+                    <p class="ajuda" data-senha-guardada hidden>Senha guardada (cifrada). Deixe em branco para manter.</p></div>
+                  <div class="c6"><label for="email-remetente">E-mail do remetente</label><input id="email-remetente" name="remetente" type="email" data-formato="email"></div>
+                  <div class="c6"><label for="email-nome-remetente">Nome do remetente</label><input id="email-nome-remetente" name="nome_remetente">
+                    <p class="ajuda">Em branco: o nome da empresa da nota.</p></div>
+                  <div class="c12"><label for="email-assunto">Assunto</label><input id="email-assunto" name="assunto"></div>
+                  <div class="c12"><label for="email-corpo">Mensagem</label><textarea id="email-corpo" name="corpo" rows="7"></textarea>
+                    <p class="ajuda">Variáveis: <code>{numero}</code> <code>{empresa}</code> <code>{tomador}</code> <code>{valor}</code>
+                      <code>{competencia}</code> <code>{chave}</code> <code>{link}</code> (consulta pública da nota). Gmail e Microsoft 365
+                      exigem uma "senha de app" em vez da senha normal da conta.</p></div>
+                  <div class="c12"><label class="linha-check"><input type="checkbox" name="enviar_ao_emitir">
+                    Enviar automaticamente depois de cada emissão autorizada (também no lote e na planilha)</label></div>
+                  <div class="c12"><label for="email-assunto-cancelamento">Assunto da nota cancelada</label><input id="email-assunto-cancelamento" name="assunto_cancelamento"></div>
+                  <div class="c12"><label for="email-corpo-cancelamento">Mensagem da nota cancelada</label><textarea id="email-corpo-cancelamento" name="corpo_cancelamento" rows="7"></textarea>
+                    <p class="ajuda">Vai no cancelamento com "Avisar o tomador" e no reenvio de nota cancelada. Aceita as mesmas variáveis e também
+                      <code>{motivo}</code> e <code>{justificativa}</code> do cancelamento.</p></div>
+                </form>
+                <div class="acoes entre">
+                  <div class="com-botao teste-email"><input id="email-teste" type="email" placeholder="enviar teste para..." required data-formato="email" aria-label="Enviar teste para">
+                    <button class="botao" id="testar-email">Enviar teste</button></div>
+                  <button class="botao primario" id="salvar-email">Salvar</button>
+                </div>
+              </div>
+            </div>
+            <div data-secao-painel="backup" hidden>
+              <h2 class="titulo-secao" tabindex="-1">Backup</h2>
+              <div class="cartao">
+                <h3>Backup local</h3>
+                <p class="ajuda">Cópia cifrada com a senha mestra do banco inteiro (cadastros, numeração e os XMLs das notas).
+                  Use uma pasta fora desta máquina (unidade externa ou pasta sincronizada com a nuvem). O sistema faz um backup
+                  ao abrir, no máximo uma vez por dia, e guarda os 10 mais recentes. Sem a senha mestra o backup não abre.</p>
+                <div class="com-botao linha-campo">
+                  <input id="pasta-backup" aria-label="Pasta do backup">
+                  <button class="botao" id="escolher-pasta-backup" data-escolher="#pasta-backup">Escolher pasta…</button>
+                  <button class="botao" id="salvar-pasta-backup">Salvar</button>
+                  <button class="botao" id="fazer-backup">Fazer backup agora</button>
+                </div>
+                <p class="ajuda" id="ultimo-backup"></p>
+              </div>
+              <div class="cartao">
+                <h3>Testar ou restaurar um backup</h3>
+                <p class="ajuda"><strong>Restaurar backup</strong> troca os dados em uso pelos do backup e reinicia o sistema; o
+                  banco atual fica guardado na pasta de dados do aplicativo. <strong>Testar restauração</strong> só gera um banco
+                  novo no destino informado e confere a integridade, sem mexer no banco em uso.</p>
+                <div class="com-botao linha-campo">
+                  <input id="restaurar-arquivo" aria-label="Arquivo de backup (.nfbk)" placeholder="Arquivo de backup (.nfbk)">
+                  <button class="botao" id="escolher-restaurar-arquivo">Escolher arquivo…</button>
+                </div>
+                <div class="com-botao linha-campo">
+                  <input id="restaurar-destino" aria-label="Banco a gerar" placeholder="Arquivo do banco a gerar (novo)">
+                  <button class="botao" id="escolher-restaurar-destino">Escolher destino…</button>
+                </div>
+                <div class="com-botao linha-campo">
+                  <input id="restaurar-senha" type="password" aria-label="Senha mestra" placeholder="Senha mestra" autocomplete="off">
+                  <button class="botao" id="restaurar-backup">Testar restauração</button>
+                  <button class="botao perigo" id="restaurar-agora">Restaurar backup…</button>
+                </div>
+              </div>
+              <div class="cartao">
+                <h3>Backup na nuvem</h3>
+                <p class="ajuda">Serviço contratado à parte: o backup vai cifrado com a senha mestra para o servidor informado pelo
+                  suporte, que não consegue abri-lo. Com o token salvo, o sistema também envia um backup ao abrir, no máximo uma vez
+                  por dia.</p>
+                <div class="grade linha-campo" id="form-nuvem">
+                  <div class="c6"><label for="nuvem-endereco">Endereço do servidor</label>
+                    <input id="nuvem-endereco" placeholder="https://backup.exemplo.com.br" autocomplete="off"></div>
+                  <div class="c6"><label for="nuvem-token">Token</label>
+                    <input id="nuvem-token" type="password" autocomplete="new-password">
+                    <p class="ajuda" data-token-guardado hidden>Token já configurado (cifrado). Deixe em branco para manter.</p></div>
+                </div>
+                <div class="com-botao linha-campo">
+                  <button class="botao" id="salvar-nuvem">Salvar</button>
+                  <button class="botao" id="testar-nuvem">Testar conexão</button>
+                  <button class="botao" id="enviar-nuvem">Enviar agora</button>
+                </div>
+                <div class="aviso atencao" id="nuvem-inativa" role="status" hidden>Assinatura inativa: novos backups não são enviados;
+                  os anteriores continuam disponíveis para restaurar.</div>
+                <p class="ajuda" id="nuvem-situacao"></p>
+                <div class="com-botao linha-campo">
+                  <input id="nuvem-senha" type="password" aria-label="Senha mestra do backup da nuvem"
+                    placeholder="Senha mestra (para restaurar)" autocomplete="off">
+                  <button class="botao" id="listar-nuvem">Atualizar lista</button>
+                </div>
+                <table><tbody id="lista-nuvem"></tbody></table>
+              </div>
+            </div>
+            <div data-secao-painel="certificados" hidden>
+              <h2 class="titulo-secao" tabindex="-1">Certificados</h2>
+              <div class="cartao">
+                <h3>Certificado do escritório (procuração) <span class="selo experimental" title="A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.">Experimental</span></h3>
+                <p class="ajuda">e-CNPJ ou e-CPF A1 do escritório, para as empresas que outorgaram a ele procuração eletrônica no
+                  Portal de Serviços da Receita (e-CAC), no serviço da NFS-e. Cada empresa escolhe o certificado em Empresas → Editar.
+                  A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p>
+                <p id="cert-escritorio"></p>
+                <div class="com-botao linha-campo">
+                  <button class="botao" id="importar-cert-escritorio">Importar</button>
+                  <button class="botao perigo" id="remover-cert-escritorio" hidden>Remover</button>
+                </div>
+              </div>
+            </div>
+            <div data-secao-painel="avancado" hidden>
+              <h2 class="titulo-secao" tabindex="-1">Avançado</h2>
+              <div class="cartao">
+                <h3>Leiaute da DPS</h3>
+                <p class="ajuda">Versão do esquema XML enviado à Sefin. A Produção Restrita recebe as Notas Técnicas antes da
+                  Produção: se a Sefin recusar a nota com <code>E1235</code> (falha no esquema XML), troque o leiaute do ambiente.
+                  Vale para as próximas emissões; as DPS já gravadas não mudam.</p>
+                <div class="linha-campo">
+                  <label for="leiaute-restrita">Produção Restrita</label>
+                  <select id="leiaute-restrita" data-leiaute="homologacao">
+                    <option value="nt009">NT 009, versão 1.02 (mais recente)</option>
+                    <option value="nt004">NT 004, versão 1.01 (anterior)</option>
+                  </select>
+                </div>
+                <div class="linha-campo">
+                  <label for="leiaute-producao">Produção</label>
+                  <select id="leiaute-producao" data-leiaute="producao">
+                    <option value="nt009">NT 009, versão 1.02 (mais recente)</option>
+                    <option value="nt004">NT 004, versão 1.01 (anterior)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="cartao">
+                <h3>Log detalhado</h3>
+                <label class="linha-check"><input type="checkbox" id="log-detalhado"> Log detalhado (mais eventos internos; use só para
+                  investigar um problema)</label>
+              </div>
+            </div>
+            <div data-secao-painel="sobre" hidden>
+              <h2 class="titulo-secao" tabindex="-1">Sobre</h2>
+              <div class="cartao">
+                <h3>Versão e atualizações</h3>
+                <p class="ajuda">Versão instalada: <strong id="versao-app"></strong>. O sistema procura uma versão nova a cada abertura.</p>
+                <p id="situacao-atualizacao" class="ajuda" role="status"></p>
+                <div class="acoes">
+                  <button class="botao" id="procurar-atualizacao">Procurar atualizações</button>
+                  <button type="button" class="botao" data-abrir-atalhos>Atalhos de teclado</button>
+                  <button class="botao primario" id="instalar-atualizacao" hidden>Atualizar agora</button>
+                </div>
+              </div>
+              <div class="cartao">
+                <h3>Diagnóstico</h3>
+                <p class="ajuda">Informações para suporte: versão, sistema, leiautes e as últimas linhas do log. O log fica em arquivos
+                  diários (os 14 mais recentes) e registra o ciclo da emissão e as respostas da Sefin, sem senhas nem o XML completo.
+                  Para uma nota rejeitada, use <strong>Diagnóstico</strong> na lista de notas: copia o erro, a resposta da Sefin e a DPS
+                  enviada com documentos, nomes, endereço e descrição omitidos.</p>
+                <div class="com-botao linha-campo">
+                  <button class="botao" id="copiar-diagnostico">Copiar diagnóstico</button>
+                  <button class="botao" id="abrir-logs">Abrir pasta de logs</button>
+                  <button class="botao" id="atualizar-diagnostico">Atualizar</button>
+                </div>
+                <textarea id="texto-diagnostico" class="dado" rows="10" readonly aria-label="Diagnóstico"></textarea>
+              </div>
+              <div class="cartao">
+                <h3>Código-fonte</h3>
+                <p class="ajuda">Este programa é software livre, sob a licença GNU AGPL-3.0. O código-fonte desta versão está em <code id="codigo-fonte-versao">https://github.com/felipecaninnovaes/fcn-emissor-nfse</code>.</p>
+              </div>
+            </div>
           </div>
-          <p class="ajuda">Vale para Emitir nota, Importar planilha, Lote do mês e Recorrentes, e dá para mudar em cada tela.
-            O mês de referência só entra no texto da nota (<code>{mes_ref}</code> e afins); a competência da nota é sempre a data da emissão.</p>
-        </div>
-        <div class="cartao">
-          <h2>Pasta das notas</h2>
-          <p class="ajuda">Cada nota é gravada em XML e PDF em <code>&lt;pasta&gt;\&lt;EMPRESA - CNPJ&gt;\&lt;AAAA-MM&gt;\</code>.</p>
-          <div class="com-botao linha-campo">
-            <input id="pasta-saida" aria-label="Pasta das notas">
-            <button class="botao" id="escolher-pasta-saida" data-escolher="#pasta-saida">Escolher pasta…</button>
-            <button class="botao" id="salvar-pasta">Salvar</button>
-            <button class="botao" id="abrir-pasta">Abrir</button>
-          </div>
-        </div>
-        <div class="cartao">
-          <h2>Leiaute da DPS</h2>
-          <p class="ajuda">Versão do esquema XML enviado à Sefin. A Produção Restrita recebe as Notas Técnicas antes da
-            Produção: se a Sefin recusar a nota com <code>E1235</code> (falha no esquema XML), troque o leiaute do ambiente.
-            Vale para as próximas emissões; as DPS já gravadas não mudam.</p>
-          <div class="linha-campo">
-            <label for="leiaute-restrita">Produção Restrita</label>
-            <select id="leiaute-restrita" data-leiaute="homologacao">
-              <option value="nt009">NT 009, versão 1.02 (mais recente)</option>
-              <option value="nt004">NT 004, versão 1.01 (anterior)</option>
-            </select>
-          </div>
-          <div class="linha-campo">
-            <label for="leiaute-producao">Produção</label>
-            <select id="leiaute-producao" data-leiaute="producao">
-              <option value="nt009">NT 009, versão 1.02 (mais recente)</option>
-              <option value="nt004">NT 004, versão 1.01 (anterior)</option>
-            </select>
-          </div>
-        </div>
-        <div class="cartao">
-          <h2>Diagnóstico</h2>
-          <p class="ajuda">Informações para suporte: versão, sistema, leiautes e as últimas linhas do log. O log fica em arquivos
-            diários (os 14 mais recentes) e registra o ciclo da emissão e as respostas da Sefin, sem senhas nem o XML completo.
-            Para uma nota rejeitada, use <strong>Diagnóstico</strong> na lista de notas: copia o erro, a resposta da Sefin e a DPS
-            enviada com documentos, nomes, endereço e descrição omitidos.</p>
-          <div class="com-botao linha-campo">
-            <button class="botao" id="copiar-diagnostico">Copiar diagnóstico</button>
-            <button class="botao" id="abrir-logs">Abrir pasta de logs</button>
-            <button class="botao" id="atualizar-diagnostico">Atualizar</button>
-          </div>
-          <label class="linha-check"><input type="checkbox" id="log-detalhado"> Log detalhado (mais eventos internos; use só para
-            investigar um problema)</label>
-          <textarea id="texto-diagnostico" class="dado" rows="10" readonly aria-label="Diagnóstico"></textarea>
-        </div>
-        <div class="cartao">
-          <h2>Backup do banco</h2>
-          <p class="ajuda">Cópia cifrada com a senha mestra do banco inteiro (cadastros, numeração e os XMLs das notas).
-            Use uma pasta fora desta máquina (unidade externa ou pasta sincronizada com a nuvem). O sistema faz um backup
-            ao abrir, no máximo uma vez por dia, e guarda os 10 mais recentes. Sem a senha mestra o backup não abre.</p>
-          <div class="com-botao linha-campo">
-            <input id="pasta-backup" aria-label="Pasta do backup">
-            <button class="botao" id="escolher-pasta-backup" data-escolher="#pasta-backup">Escolher pasta…</button>
-            <button class="botao" id="salvar-pasta-backup">Salvar</button>
-            <button class="botao" id="fazer-backup">Fazer backup agora</button>
-          </div>
-          <p class="ajuda" id="ultimo-backup"></p>
-          <h3>Testar ou restaurar um backup</h3>
-          <p class="ajuda"><strong>Restaurar backup</strong> troca os dados em uso pelos do backup e reinicia o sistema; o
-            banco atual fica guardado na pasta de dados do aplicativo. <strong>Testar restauração</strong> só gera um banco
-            novo no destino informado e confere a integridade, sem mexer no banco em uso.</p>
-          <div class="com-botao linha-campo">
-            <input id="restaurar-arquivo" aria-label="Arquivo de backup (.nfbk)" placeholder="Arquivo de backup (.nfbk)">
-            <button class="botao" id="escolher-restaurar-arquivo">Escolher arquivo…</button>
-          </div>
-          <div class="com-botao linha-campo">
-            <input id="restaurar-destino" aria-label="Banco a gerar" placeholder="Arquivo do banco a gerar (novo)">
-            <button class="botao" id="escolher-restaurar-destino">Escolher destino…</button>
-          </div>
-          <div class="com-botao linha-campo">
-            <input id="restaurar-senha" type="password" aria-label="Senha mestra" placeholder="Senha mestra" autocomplete="off">
-            <button class="botao" id="restaurar-backup">Testar restauração</button>
-            <button class="botao perigo" id="restaurar-agora">Restaurar backup…</button>
-          </div>
-          <h3>Backup na nuvem</h3>
-          <p class="ajuda">Serviço contratado à parte: o backup vai cifrado com a senha mestra para o servidor informado pelo
-            suporte, que não consegue abri-lo. Com o token salvo, o sistema também envia um backup ao abrir, no máximo uma vez
-            por dia.</p>
-          <div class="grade linha-campo" id="form-nuvem">
-            <div class="c6"><label for="nuvem-endereco">Endereço do servidor</label>
-              <input id="nuvem-endereco" placeholder="https://backup.exemplo.com.br" autocomplete="off"></div>
-            <div class="c6"><label for="nuvem-token">Token</label>
-              <input id="nuvem-token" type="password" autocomplete="new-password">
-              <p class="ajuda" data-token-guardado hidden>Token já configurado (cifrado). Deixe em branco para manter.</p></div>
-          </div>
-          <div class="com-botao linha-campo">
-            <button class="botao" id="salvar-nuvem">Salvar</button>
-            <button class="botao" id="testar-nuvem">Testar conexão</button>
-            <button class="botao" id="enviar-nuvem">Enviar agora</button>
-          </div>
-          <div class="aviso atencao" id="nuvem-inativa" role="status" hidden>Assinatura inativa: novos backups não são enviados;
-            os anteriores continuam disponíveis para restaurar.</div>
-          <p class="ajuda" id="nuvem-situacao"></p>
-          <div class="com-botao linha-campo">
-            <input id="nuvem-senha" type="password" aria-label="Senha mestra do backup da nuvem"
-              placeholder="Senha mestra (para restaurar)" autocomplete="off">
-            <button class="botao" id="listar-nuvem">Atualizar lista</button>
-          </div>
-          <table><tbody id="lista-nuvem"></tbody></table>
-        </div>
-        <div class="cartao">
-          <h2>E-mail das notas</h2>
-          <p class="ajuda">A nota (PDF e XML) sai pela conta de e-mail configurada aqui, com o nome da empresa emissora como remetente e
-            "responder para" o e-mail dela. Destinatários: os "E-mails de envio" do tomador ou, sem eles, o e-mail do cadastro.</p>
-          <form id="form-email" class="grade linha-campo" novalidate>
-            <div class="c5"><label for="email-servidor">Servidor SMTP</label><input id="email-servidor" name="servidor" placeholder="smtp.gmail.com"></div>
-            <div class="c2"><label for="email-porta">Porta</label><input id="email-porta" name="porta" type="number" min="1" max="65535" data-formato="porta" class="campo-numero"></div>
-            <div class="c5"><label for="email-seguranca">Segurança</label><select id="email-seguranca" name="seguranca">
-              <option value="start_tls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option>
-              <option value="nenhuma">Nenhuma (só rede local)</option></select></div>
-            <div class="c6"><label for="email-usuario">Usuário</label><input id="email-usuario" name="usuario" autocomplete="off" placeholder="notas@suaempresa.com.br"></div>
-            <div class="c6"><label for="email-senha">Senha</label><input id="email-senha" name="senha" type="password" autocomplete="new-password">
-              <p class="ajuda" data-senha-guardada hidden>Senha guardada (cifrada). Deixe em branco para manter.</p></div>
-            <div class="c6"><label for="email-remetente">E-mail do remetente</label><input id="email-remetente" name="remetente" type="email" data-formato="email"></div>
-            <div class="c6"><label for="email-nome-remetente">Nome do remetente</label><input id="email-nome-remetente" name="nome_remetente">
-              <p class="ajuda">Em branco: o nome da empresa da nota.</p></div>
-            <div class="c12"><label for="email-assunto">Assunto</label><input id="email-assunto" name="assunto"></div>
-            <div class="c12"><label for="email-corpo">Mensagem</label><textarea id="email-corpo" name="corpo" rows="7"></textarea>
-              <p class="ajuda">Variáveis: <code>{numero}</code> <code>{empresa}</code> <code>{tomador}</code> <code>{valor}</code>
-                <code>{competencia}</code> <code>{chave}</code> <code>{link}</code> (consulta pública da nota). Gmail e Microsoft 365
-                exigem uma "senha de app" em vez da senha normal da conta.</p></div>
-            <div class="c12"><label class="linha-check"><input type="checkbox" name="enviar_ao_emitir">
-              Enviar automaticamente depois de cada emissão autorizada (também no lote e na planilha)</label></div>
-            <div class="c12"><label for="email-assunto-cancelamento">Assunto da nota cancelada</label><input id="email-assunto-cancelamento" name="assunto_cancelamento"></div>
-            <div class="c12"><label for="email-corpo-cancelamento">Mensagem da nota cancelada</label><textarea id="email-corpo-cancelamento" name="corpo_cancelamento" rows="7"></textarea>
-              <p class="ajuda">Vai no cancelamento com "Avisar o tomador" e no reenvio de nota cancelada. Aceita as mesmas variáveis e também
-                <code>{motivo}</code> e <code>{justificativa}</code> do cancelamento.</p></div>
-          </form>
-          <div class="acoes entre">
-            <div class="com-botao teste-email"><input id="email-teste" type="email" placeholder="enviar teste para..." required data-formato="email" aria-label="Enviar teste para">
-              <button class="botao" id="testar-email">Enviar teste</button></div>
-            <button class="botao primario" id="salvar-email">Salvar</button>
-          </div>
-        </div>
-        <div class="cartao">
-          <h2>Certificado do escritório (procuração) <span class="selo experimental" title="A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.">Experimental</span></h2>
-          <p class="ajuda">e-CNPJ ou e-CPF A1 do escritório, para as empresas que outorgaram a ele procuração eletrônica no
-            Portal de Serviços da Receita (e-CAC), no serviço da NFS-e. Cada empresa escolhe o certificado em Empresas → Editar.
-            A consulta de nota sem resposta e o cancelamento ainda não foram confirmados na Sefin com procuração nem com e-CPF.</p>
-          <p id="cert-escritorio"></p>
-          <div class="com-botao linha-campo">
-            <button class="botao" id="importar-cert-escritorio">Importar</button>
-            <button class="botao perigo" id="remover-cert-escritorio" hidden>Remover</button>
-          </div>
-        </div>
-        <div class="cartao">
-          <h2>Atualizações</h2>
-          <p class="ajuda">Versão instalada: <strong id="versao-app"></strong>. O sistema procura uma versão nova a cada abertura.</p>
-          <p id="situacao-atualizacao" class="ajuda" role="status"></p>
-          <div class="acoes">
-            <button class="botao" id="procurar-atualizacao">Procurar atualizações</button>
-            <button type="button" class="botao" data-abrir-atalhos>Atalhos de teclado</button>
-            <button class="botao primario" id="instalar-atualizacao" hidden>Atualizar agora</button>
-          </div>
-        </div>
-        <div class="cartao">
-          <h2>Código-fonte</h2>
-          <p class="ajuda">Este programa é software livre, sob a licença GNU AGPL-3.0. O código-fonte desta versão está em <code id="codigo-fonte-versao">https://github.com/felipecaninnovaes/fcn-emissor-nfse</code>.</p>
         </div>
       </section>
     </div>
@@ -1320,7 +1357,7 @@
         <div class="c12"><label for="cancelar-justificativa">Justificativa</label><textarea id="cancelar-justificativa" name="justificativa" required minlength="15" maxlength="255" data-contador></textarea>
           <p class="ajuda">De 15 a 255 caracteres, numa linha só.</p></div>
         <div class="c12"><label class="linha-check"><input type="checkbox" name="avisar" data-avisar> Avisar o tomador por e-mail</label>
-          <p class="ajuda" data-sem-email hidden>Para avisar por e-mail, configure o envio em Configurações &gt; E-mail das notas.</p></div>
+          <p class="ajuda" data-sem-email hidden>Para avisar por e-mail, configure o envio em <a href="#" data-ir="configuracoes/email">Configurações &gt; E-mail</a>.</p></div>
       </div>
       <div id="erro-cancelar" class="aviso erro" role="alert" hidden></div>
     </div>
@@ -1352,7 +1389,7 @@
         <div class="c12"><label for="cancelar-lote-justificativa">Justificativa</label><textarea id="cancelar-lote-justificativa" name="justificativa" required minlength="15" maxlength="255" data-contador></textarea>
           <p class="ajuda">A mesma para todas as notas. De 15 a 255 caracteres, numa linha só.</p></div>
         <div class="c12"><label class="linha-check"><input type="checkbox" name="avisar" data-avisar> Avisar o tomador por e-mail</label>
-          <p class="ajuda" data-sem-email hidden>Para avisar por e-mail, configure o envio em Configurações &gt; E-mail das notas.</p></div>
+          <p class="ajuda" data-sem-email hidden>Para avisar por e-mail, configure o envio em <a href="#" data-ir="configuracoes/email">Configurações &gt; E-mail</a>.</p></div>
       </div>
       <p class="ajuda" id="cancelar-lote-andamento" aria-live="polite" hidden></p>
       <div id="erro-cancelar-lote" class="aviso erro" role="alert" hidden></div>

@@ -45,7 +45,7 @@ Com proxy próprio, ele precisa acrescentar o IP do cliente no `X-Forwarded-For`
 
 ## Clientes
 
-- **Novo cliente**: nome (CNPJ/CPF, e-mail e observação são opcionais). Ao salvar, o painel mostra o token **uma vez**. Envie ao cliente o endereço do painel e o token; ele cola os dois no aplicativo em **Configurações → Backup na nuvem**.
+- **Novo cliente**: nome (CNPJ/CPF, e-mail e observação são opcionais). Ao salvar, o painel mostra o token **uma vez**. Envie ao cliente o endereço do painel e o token; ele cola os dois no aplicativo em **Configurações → Backup**, no bloco **Backup na nuvem**.
 - **Desativar** (atraso ou cancelamento): o aplicativo deixa de enviar backups novos e mostra "assinatura inativa". Os backups já guardados continuam disponíveis para restaurar. **Ativar** libera de novo.
 - **Gerar novo token**: o anterior para de valer na hora (token vazado ou troca de máquina).
 - **Excluir cliente e backups**: apaga os arquivos e o cadastro; pede o nome do cliente como confirmação. Não tem volta.

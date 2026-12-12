@@ -10,10 +10,14 @@ import { carregarTomadores } from "./tomadores.js";
 import { carregarImoveis } from "./imoveis.js";
 import { carregarServicos } from "./servicos.js";
 import { renderizarEmpresas } from "./empresas.js";
-import { carregarConfiguracoes } from "./configuracoes.js";
+import { carregarConfiguracoes, mostrarSecao } from "./configuracoes.js";
 
-/** Mostra uma tela; `focar` leva o foco ao título dela (troca feita pelo operador no menu). */
-export function irPara(tela, focar = false) {
+/**
+ * Mostra uma tela; `focar` leva o foco ao título dela (troca feita pelo operador no menu).
+ * `destino` é o nome da tela ou, para Configurações, `configuracoes/<seção>`.
+ */
+export function irPara(destino, focar = false) {
+  const [tela, secao] = destino.split("/");
   for (const b of $$("nav button[data-tela]")) {
     const ativo = b.dataset.tela === tela;
     b.classList.toggle("ativo", ativo);
@@ -21,7 +25,8 @@ export function irPara(tela, focar = false) {
     else b.removeAttribute("aria-current");
   }
   for (const s of $$("section[data-tela]")) s.hidden = s.dataset.tela !== tela;
-  if (focar) $(`section[data-tela="${tela}"] h1`)?.focus();
+  if (tela === "configuracoes") mostrarSecao(secao, focar && !!secao);
+  if (focar && !(tela === "configuracoes" && secao)) $(`section[data-tela="${tela}"] h1`)?.focus();
   gravarPreferencia("tela", tela);
   const carregar = {
     notas: carregarNotas,
@@ -55,6 +60,8 @@ export function atualizarMenu() {
   const pref = lerPreferencia("menu") ?? "auto";
   const recolhido = pref === "recolhida" || (pref === "auto" && menuRecolheSozinho());
   $("#app").classList.toggle("menu-recolhido", recolhido);
+  // janela estreita: o submenu de Configurações passa para cima do conteúdo
+  $("#app").classList.toggle("janela-estreita", menuRecolheSozinho());
   const b = $("#alternar-nav");
   b.setAttribute("aria-expanded", String(!recolhido));
   b.textContent = recolhido ? "»" : "« Recolher menu";

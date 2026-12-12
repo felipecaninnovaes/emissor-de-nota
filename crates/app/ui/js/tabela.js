@@ -172,6 +172,28 @@ export function linhaVazia(colunas, texto, acao) {
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-clicar], [data-ir]");
   if (!b) return;
+  if (b.tagName === "A") ev.preventDefault();
   if (b.dataset.clicar) $(b.dataset.clicar)?.click();
+  else if (b.closest("dialog")) irDeDentroDoDialogo(b.closest("dialog"), b.dataset.ir);
   else irPara(b.dataset.ir, true);
 });
+
+/**
+ * Link para outra tela dentro de um diálogo: fecha o diálogo como o Esc (que pergunta antes de
+ * descartar alterações) e só então vai para a tela. Se o operador continuar editando, fica onde está.
+ */
+function irDeDentroDoDialogo(dlg, destino) {
+  const ir = () => irPara(destino, true);
+  dlg.addEventListener("close", ir, { once: true });
+  if (dlg.dispatchEvent(new Event("cancel", { cancelable: true }))) {
+    dlg.close();
+    return;
+  }
+  // O diálogo cancelou o fechamento para perguntar: depois da resposta, se ele continua aberto,
+  // a ida para a outra tela é esquecida.
+  $("#dlg-confirmar").addEventListener(
+    "close",
+    () => setTimeout(() => dlg.open && dlg.removeEventListener("close", ir)),
+    { once: true },
+  );
+}

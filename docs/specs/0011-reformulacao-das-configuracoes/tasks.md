@@ -25,7 +25,7 @@ Cada tarefa: um commit, `just check` verde ao terminar, e a prova pelo roteiro m
   - Teste: CA16, CA17.
   - Verificar: `just check` e o roteiro CA16–CA17.
 
-- [ ] **T3** — Seções com submenu lateral
+- [x] **T3** — Seções com submenu lateral
   - Requisitos: R1, R2 (distribuição dos blocos), R4, R5, R16
   - Arquivos:
     - `crates/app/ui/index.html` (submenu, seis painéis com os blocos atuais; dicas "Configurações > E-mail" com `data-ir="configuracoes/email"`);

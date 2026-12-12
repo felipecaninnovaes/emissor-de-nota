@@ -126,7 +126,7 @@ async function avisarBackup() {
     `<div class="aviso atencao" id="aviso-backup"><span><strong>Backup desligado.</strong> Se este computador
       estragar, as notas, os cadastros e os certificados se perdem. Escolha uma pasta fora dele (pendrive, HD externo ou
       pasta sincronizada com a nuvem).</span>
-      <button type="button" class="botao pequeno" data-ir="configuracoes">Configurar backup</button></div>`,
+      <button type="button" class="botao pequeno" data-ir="configuracoes/backup">Configurar backup</button></div>`,
   );
 }
 
