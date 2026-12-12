@@ -752,3 +752,27 @@ fn simples_com_tudo_preenchido_cabe_numa_pagina() {
     assert!(tem(&registro, "Valor Líquido da NFS-e + IBS/CBS"));
     assert!(texto(&registro).ends_with(&d.totais_tributos), "totais por último");
 }
+
+#[test]
+fn previa_no_modelo_v2_1() {
+    // CA18 (R14): a DPS de teste é ME/EPP; a dedução mostra a linha do benefício do ISSQN.
+    let dps = dps_de_teste().replacen("</vServPrest>", "</vServPrest><vDedRed><vDR>10.00</vDR></vDedRed>", 1);
+    let (_, registro) = previa(&dps);
+    for t in [
+        "SIMPLES NACIONAL",
+        "Receita Bruta no Simples Nacional",
+        "Reg. Apur. Tributária pelo SN para IBS/CBS",
+        "Ajustes da Base de Cálculo",
+        "Base de Cálculo Após Ajustes",
+        "Total de Ajustes (Deduções/Reduções)",
+        "Prévia da NFS-e — sem valor fiscal",
+    ] {
+        assert!(tem(&registro, t), "{t}: {:?}", registro.textos);
+    }
+    assert!(
+        !texto(&registro).contains("DANFSe v2"),
+        "a prévia não leva o título do DANFSe"
+    );
+    assert!(!tem(&registro, "Alíq. Total do IBS no Simples Nacional"));
+    assert!(registro.fundo <= RODAPE + 0.001, "desenho até {} cm", registro.fundo);
+}
