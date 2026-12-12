@@ -609,3 +609,146 @@ fn desenho_abrevia_o_xinfcomp_para_caber_na_caixa() {
     assert!(junto.contains("Núm. Ped.: PED-123"), "{junto}");
     assert!(junto.ends_with(fim), "totais inteiros no fim: {junto}");
 }
+
+// ---------- Simples Nacional (spec 0010, R9 a R13) ----------
+
+fn tem(registro: &Registro, texto: &str) -> bool {
+    registro.textos.iter().any(|t| t == texto)
+}
+
+/// Grupo `IBSCBS` da NFS-e com os campos do Simples Nacional da NT 008 v1.03.
+const IBSCBS_SN: &str = "<IBSCBS><valores><vReceitaBrutaSN>120000.00</vReceitaBrutaSN></valores><totCIBS>\
+    <gTribSN><pIBSSN>0.10</pIBSSN><vIBSSN>0.01</vIBSSN><pCBSSN>0.90</pCBSSN><vCBSSN>0.09</vCBSSN></gTribSN></totCIBS></IBSCBS>";
+
+#[test]
+fn regime_de_apuracao_do_ibs_cbs_pelo_sn() {
+    // CA12
+    let xml = NFSE.replacen("</regApTribSN>", "</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN>", 1);
+    let registro = desenhado(&xml);
+    assert!(tem(&registro, "Reg. Apur. Tributária pelo SN para IBS/CBS"));
+    assert_eq!(dados::ler(&xml).unwrap().regime_apuracao_ibscbs_sn, "1");
+    assert!(tem(&registro, "1"), "{:?}", registro.textos);
+    assert_eq!(dados::ler(NFSE).unwrap().regime_apuracao_ibscbs_sn, TRACO);
+}
+
+#[test]
+fn codigo_da_atividade_do_simples() {
+    // CA13
+    let xml = NFSE.replacen("</cNBS>", "</cNBS><cAtvSN>07</cAtvSN>", 1);
+    let registro = desenhado(&xml);
+    assert!(tem(&registro, "Código da Atividade do Simples Nacional"));
+    assert!(tem(&registro, "07"), "{:?}", registro.textos);
+    assert!(!tem(&desenhado(NFSE), "Código da Atividade do Simples Nacional"));
+}
+
+#[test]
+fn bloco_do_simples_com_traco_sem_os_campos() {
+    // CA14: o fixture é ME/EPP e a Sefin ainda não manda os campos do SN.
+    let d = dados::ler(NFSE).unwrap();
+    let sn = d.simples.as_ref().expect("ME/EPP vê o bloco");
+    assert_eq!(sn.receita_bruta, TRACO);
+    assert!(!sn.mostrar_tributos);
+    let registro = desenhado(NFSE);
+    assert!(tem(&registro, "SIMPLES NACIONAL"));
+    assert!(tem(&registro, "Receita Bruta no Simples Nacional"));
+    assert!(!tem(&registro, "Alíq. Total do IBS no Simples Nacional"));
+}
+
+#[test]
+fn bloco_do_simples_com_os_valores() {
+    // CA15
+    let xml = NFSE.replacen("<DPS ", &format!("{IBSCBS_SN}<DPS "), 1);
+    let sn = dados::ler(&xml).unwrap().simples.expect("bloco");
+    assert_eq!(
+        (
+            sn.receita_bruta.as_str(),
+            sn.aliquota_ibs.as_str(),
+            sn.valor_ibs.as_str(),
+            sn.aliquota_cbs.as_str(),
+            sn.valor_cbs.as_str()
+        ),
+        ("R$ 120.000,00", "0,10%", "R$ 0,01", "0,90%", "R$ 0,09")
+    );
+    let registro = desenhado(&xml);
+    for t in [
+        "Alíq. Total do IBS no Simples Nacional",
+        "Valor Apurado do IBS no Simples Nacional",
+        "Alíq. da CBS no Simples Nacional",
+        "Valor Apurado da CBS no Simples Nacional",
+        "R$ 120.000,00",
+        "0,10%",
+        "R$ 0,01",
+        "0,90%",
+        "R$ 0,09",
+    ] {
+        assert!(tem(&registro, t), "{t}: {:?}", registro.textos);
+    }
+}
+
+#[test]
+fn nao_optante_sem_bloco_do_simples() {
+    // CA16 (item 2.3.3)
+    let xml = NFSE.replacen(
+        "<opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN>",
+        "<opSimpNac>1</opSimpNac>",
+        1,
+    );
+    let d = dados::ler(&xml).unwrap();
+    assert_eq!(d.simples, None);
+    assert_eq!(d.simples_nacional, "Não Optante");
+    let registro = desenhado(&xml);
+    assert!(!tem(&registro, "SIMPLES NACIONAL"));
+    assert!(!tem(&registro, "Receita Bruta no Simples Nacional"));
+}
+
+fn paginas(pdf: &[u8]) -> usize {
+    [&b"/Type /Page\n"[..], b"/Type /Page/", b"/Type /Page "]
+        .iter()
+        .map(|j| pdf.windows(j.len()).filter(|w| w == j).count())
+        .sum()
+}
+
+#[test]
+fn simples_com_tudo_preenchido_cabe_numa_pagina() {
+    // CA17 (R13): o pior caso de altura com o bloco do SN e a linha do cAtvSN.
+    let xml = NFSE
+        .replacen("<DPS ", &format!("{IBSCBS_SN}<DPS "), 1)
+        .replacen(
+            "<regEspTrib>0</regEspTrib>",
+            "<regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>1</regEspTrib>",
+            1,
+        )
+        .replacen(
+            "</toma>",
+            "</toma><indDest>1</indDest><dest><CPF>11144477735</CPF><xNome>MARIA DE TESTE</xNome></dest>\
+             <interm><CPF>52998224725</CPF><xNome>INTERMEDIÁRIO DE TESTE</xNome></interm>",
+            1,
+        )
+        .replacen("</cNBS>", "</cNBS><cAtvSN>07</cAtvSN>", 1)
+        .replacen(
+            "SERVIÇOS CONTÁBEIS REFERENTE A 09/2026",
+            "Descrição muito longa do serviço prestado. ".repeat(45).trim(),
+            1,
+        )
+        .replacen(
+            "</cServ>",
+            &format!(
+                "</cServ><infoCompl><xInfComp>{}</xInfComp></infoCompl>",
+                "OBSERVAÇÃO DO CONTRIBUINTE ".repeat(70).trim()
+            ),
+            1,
+        )
+        .replacen("</vServPrest>", "</vServPrest><vDedRed><vDR>10.00</vDR></vDedRed>", 1);
+    let d = dados::ler(&xml).unwrap();
+    assert!(matches!(d.destinatario, Destinatario::Outro(_)));
+    assert!(d.intermediario.is_some());
+    let issqn = d.issqn.as_ref().unwrap();
+    assert!(issqn.mostrar_regime && issqn.mostrar_beneficio);
+    let (pdf, registro) = renderizar(&d, &Opcoes::default(), &fontes(), Modo::Nfse).unwrap();
+    assert_eq!(paginas(&pdf), 1);
+    assert!(registro.fundo <= RODAPE + 0.001, "desenho até {} cm", registro.fundo);
+    assert!(tem(&registro, "SIMPLES NACIONAL"));
+    assert!(tem(&registro, "Código da Atividade do Simples Nacional"));
+    assert!(tem(&registro, "Valor Líquido da NFS-e + IBS/CBS"));
+    assert!(texto(&registro).ends_with(&d.totais_tributos), "totais por último");
+}

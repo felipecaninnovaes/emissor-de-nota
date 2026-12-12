@@ -87,6 +87,18 @@ pub struct IbsCbs {
     pub valor_cbs: String,
 }
 
+/// Bloco "Simples Nacional" (NT 008 v1.03, item 2.1.11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimplesNacional {
+    pub receita_bruta: String,
+    pub aliquota_ibs: String,
+    pub valor_ibs: String,
+    pub aliquota_cbs: String,
+    pub valor_cbs: String,
+    /// Nota 6: a linha das alíquotas e valores some quando nenhum dos quatro campos vem no XML.
+    pub mostrar_tributos: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Totais {
     pub servico: String,
@@ -120,6 +132,8 @@ pub struct Danfse {
     pub prestador: Parte,
     pub simples_nacional: String,
     pub regime_apuracao_sn: String,
+    /// `regApIBSCBSSN`: o código, até a NT 009 publicar as descrições.
+    pub regime_apuracao_ibscbs_sn: String,
     pub tomador: Option<Parte>,
     pub destinatario: Destinatario,
     pub intermediario: Option<Parte>,
@@ -128,12 +142,16 @@ pub struct Danfse {
     pub nbs: String,
     pub local_prestacao: String,
     pub descricao_codigo: String,
+    /// `cAtvSN`; `None` suprime a linha (nota 6).
+    pub atividade_sn: Option<String>,
     pub descricao_servico: String,
 
     /// `None`: operação não sujeita ao ISSQN (nota 4).
     pub issqn: Option<Issqn>,
     pub federal: Federal,
     pub ibs_cbs: IbsCbs,
+    /// `None`: prestador não optante pelo Simples Nacional (item 2.3.3).
+    pub simples: Option<SimplesNacional>,
     pub totais: Totais,
     /// Texto inteiro das Informações Complementares, terminado em [`Danfse::totais_tributos`].
     pub informacoes_complementares: String,
@@ -846,6 +864,11 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         regime_apuracao_sn: ou_traco(
             descricao(APURACAO_SN, prest.and_then(|p| txt(p, &["regTrib", "regApTribSN"]))).map(|s| limitar(&s, 80)),
         ),
+        regime_apuracao_ibscbs_sn: ou_traco(
+            prest
+                .and_then(|p| txt(p, &["regTrib", "regApIBSCBSSN"]))
+                .map(|s| limitar(s, 40)),
+        ),
         tomador,
         destinatario,
         intermediario: filho(dps, "interm").map(|i| parte(i, &municipios)),
@@ -859,11 +882,13 @@ fn montar(dps: Node, sefin: &Sefin) -> Result<Danfse, ErroDados> {
         nbs: ou_traco(serv.and_then(|s| txt(s, &["cServ", "cNBS"])).map(nbs)),
         local_prestacao: ou_traco(local_prestacao(serv, &municipios).map(|l| limitar(&l, 42))),
         descricao_codigo: ou_traco(sefin.x_trib.as_deref().map(|d| limitar(d, 170))),
+        atividade_sn: serv.and_then(|s| txt(s, &["cServ", "cAtvSN"])).map(|a| limitar(a, 170)),
         // Inteira (até 2.000 caracteres, TSDesc2000): só `texto_livre` corta, se faltar espaço na página.
         descricao_servico: ou_traco(serv.and_then(|s| txt(s, &["cServ", "xDescServ"])).map(str::to_owned)),
         issqn: issqn(dps, prest, sefin, &municipios),
         federal: federal(dps, ano_competencia),
         ibs_cbs: ibs_cbs(dps, ibscbs_dps, sefin),
+        simples: simples_nacional(prest, sefin),
         totais: totais(dps, sefin),
         informacoes_complementares,
         totais_tributos,
@@ -1050,6 +1075,26 @@ fn ibs_cbs(dps: Node, ibscbs_dps: Option<Node>, sefin: &Sefin) -> IbsCbs {
         aliq_efetiva_cbs: perc(iv, &["fed", "pAliqEfetCBS"]),
         valor_cbs: valor(tot, &["gCBS", "vCBS"]),
     }
+}
+
+/// Bloco "Simples Nacional": suprimido só para o não optante (`opSimpNac` = 1); MEI e ME/EPP veem
+/// o bloco com traço nos campos que a Sefin ainda não preenche (as tags não estão no XSD v1.02).
+fn simples_nacional(prest: Option<Node>, sefin: &Sefin) -> Option<SimplesNacional> {
+    if prest.and_then(|p| txt(p, &["regTrib", "opSimpNac"])) == Some("1") {
+        return None;
+    }
+    let iv = sefin.ibscbs.and_then(|i| filho(i, "valores"));
+    let sn = sefin.ibscbs.and_then(|i| em(i, &["totCIBS", "gTribSN"]));
+    Some(SimplesNacional {
+        receita_bruta: valor(iv, &["vReceitaBrutaSN"]),
+        aliquota_ibs: perc(sn, &["pIBSSN"]),
+        valor_ibs: valor(sn, &["vIBSSN"]),
+        aliquota_cbs: perc(sn, &["pCBSSN"]),
+        valor_cbs: valor(sn, &["vCBSSN"]),
+        mostrar_tributos: ["pIBSSN", "vIBSSN", "pCBSSN", "vCBSSN"]
+            .iter()
+            .any(|c| sn.and_then(|n| txt(n, &[c])).is_some()),
+    })
 }
 
 fn totais(dps: Node, sefin: &Sefin) -> Totais {

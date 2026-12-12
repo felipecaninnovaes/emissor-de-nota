@@ -27,6 +27,7 @@ Danfse {
     },
     simples_nacional: "Optante - Microempresa ou Empresa de ...",
     regime_apuracao_sn: "Regime de apuração dos tributos federais e municipal pelo Simples Nacional",
+    regime_apuracao_ibscbs_sn: "-",
     tomador: Some(
         Parte {
             documento: "12.ABC.345/01DE-35",
@@ -45,6 +46,7 @@ Danfse {
     nbs: "1.1302.21.00",
     local_prestacao: "Catanduva / SP / BR",
     descricao_codigo: "Contabilidade, inclusive serviços técnicos e auxiliares.",
+    atividade_sn: None,
     descricao_servico: "SERVIÇOS CONTÁBEIS REFERENTE A 09/2026",
     issqn: Some(
         Issqn {
@@ -91,6 +93,16 @@ Danfse {
         aliq_efetiva_cbs: "-",
         valor_cbs: "-",
     },
+    simples: Some(
+        SimplesNacional {
+            receita_bruta: "-",
+            aliquota_ibs: "-",
+            valor_ibs: "-",
+            aliquota_cbs: "-",
+            valor_cbs: "-",
+            mostrar_tributos: false,
+        },
+    ),
     totais: Totais {
         servico: "R$ 1,00",
         desconto_incondicionado: "-",

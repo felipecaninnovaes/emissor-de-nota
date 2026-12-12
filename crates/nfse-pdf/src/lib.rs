@@ -96,6 +96,8 @@ pub(crate) enum Modo {
 pub(crate) struct Registro {
     pub(crate) textos: Vec<String>,
     pub(crate) qr: bool,
+    /// Maior y (cm) alcançado por texto ou retângulo: nada pode passar do rodapé (página única).
+    pub(crate) fundo: f32,
 }
 
 struct Pintor<'s, 'f> {
@@ -121,6 +123,7 @@ impl Pintor<'_, '_> {
         let Some(rect) = Rect::from_xywh(x * CM, y * CM, w * CM, h * CM) else {
             return;
         };
+        self.registro.fundo = self.registro.fundo.max(y + h);
         let mut pb = PathBuilder::new();
         pb.push_rect(rect);
         let Some(caminho) = pb.finish() else { return };
@@ -146,6 +149,7 @@ impl Pintor<'_, '_> {
             return;
         }
         self.registro.textos.push(texto.to_owned());
+        self.registro.fundo = self.registro.fundo.max(base);
         self.s.draw_text(
             Point::from_xy(x * CM, base * CM),
             fonte.krilla.clone(),
@@ -529,27 +533,8 @@ fn rodape_previa(p: &mut Pintor, gerada_em: chrono::NaiveDateTime) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn desenhar(
-    p: &mut Pintor,
-    d: &Danfse,
-    opcoes: &Opcoes,
-    modo: Modo,
-    inicio: f32,
-    altura_desc: f32,
-    altura_info: f32,
-) -> Result<(), ErroPdf> {
-    // Marca d'água primeiro, para ficar atrás do conteúdo.
-    match (modo, opcoes.situacao) {
-        (Modo::Previa { .. }, _) => marca_dagua(p, "PRÉVIA"),
-        (Modo::Nfse, Situacao::Normal) => {}
-        (Modo::Nfse, Situacao::Cancelada) => marca_dagua(p, "CANCELADA"),
-        (Modo::Nfse, Situacao::Substituida) => marca_dagua(p, "SUBSTITUÍDA"),
-    }
-    cabecalho(p, d, opcoes.logo_png.as_deref(), modo);
-    identificacao(p, d, modo)?;
-
-    let mut y = inicio;
+/// Prestador, tomador, destinatário e intermediário.
+fn partes(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
     y = parte_completa(p, y, "PRESTADOR / FORNECEDOR", &d.prestador, true);
     p.linha(
         y,
@@ -557,7 +542,13 @@ fn desenhar(
         None,
         &[
             c(0, 1, "Simples Nacional na Data de Competência", &d.simples_nacional),
-            c(1, 4, "Regime de Apuração Tributária pelo SN", &d.regime_apuracao_sn),
+            c(1, 3, "Regime de Apuração Tributária pelo SN", &d.regime_apuracao_sn),
+            c(
+                3,
+                4,
+                "Reg. Apur. Tributária pelo SN para IBS/CBS",
+                &d.regime_apuracao_ibscbs_sn,
+            ),
         ],
     );
     y += LINHA;
@@ -587,7 +578,11 @@ fn desenhar(
             y + MENSAGEM
         }
     };
+    y
+}
 
+/// Serviço prestado: códigos, descrição do código, atividade do SN e descrição.
+fn servico(p: &mut Pintor, d: &Danfse, mut y: f32, altura_desc: f32) -> f32 {
     p.linha(
         y,
         LINHA,
@@ -601,6 +596,15 @@ fn desenhar(
     y += LINHA;
     p.celula(COL[0], y, LARGURA, 0.38, "", &d.descricao_codigo, false, 6.0);
     y += 0.38;
+    if let Some(atividade) = &d.atividade_sn {
+        p.linha(
+            y,
+            LINHA,
+            None,
+            &[c(0, 4, "Código da Atividade do Simples Nacional", atividade)],
+        );
+        y += LINHA;
+    }
     p.texto_livre(
         y,
         altura_desc,
@@ -610,7 +614,11 @@ fn desenhar(
         None,
     );
     y += altura_desc;
+    y
+}
 
+/// Tributação municipal (ISSQN), com as linhas suprimíveis da nota 6.
+fn tributacao_municipal(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
     match &d.issqn {
         Some(i) => {
             p.linha(
@@ -674,7 +682,11 @@ fn desenhar(
             y += MENSAGEM;
         }
     }
+    y
+}
 
+/// Tributação federal (exceto CBS).
+fn tributacao_federal(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
     let f = &d.federal;
     p.linha(
         y,
@@ -700,7 +712,11 @@ fn desenhar(
         );
         y += LINHA;
     }
+    y
+}
 
+/// Tributação IBS / CBS.
+fn tributacao_ibs_cbs(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
     let t = &d.ibs_cbs;
     p.linha(
         y,
@@ -741,7 +757,42 @@ fn desenhar(
         p.linha(y, LINHA, None, &celulas);
         y += LINHA;
     }
+    y
+}
 
+/// Bloco "Simples Nacional" (NT 008 v1.03), suprimido para o não optante.
+fn simples_nacional(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
+    if let Some(sn) = &d.simples {
+        p.linha(
+            y,
+            LINHA,
+            Some("SIMPLES NACIONAL"),
+            &[
+                c(1, 2, "Receita Bruta no Simples Nacional", &sn.receita_bruta),
+                c(2, 4, "", ""),
+            ],
+        );
+        y += LINHA;
+        if sn.mostrar_tributos {
+            p.linha(
+                y,
+                LINHA,
+                None,
+                &[
+                    c(0, 1, "Alíq. Total do IBS no Simples Nacional", &sn.aliquota_ibs),
+                    c(1, 2, "Valor Apurado do IBS no Simples Nacional", &sn.valor_ibs),
+                    c(2, 3, "Alíq. da CBS no Simples Nacional", &sn.aliquota_cbs),
+                    c(3, 4, "Valor Apurado da CBS no Simples Nacional", &sn.valor_cbs),
+                ],
+            );
+            y += LINHA;
+        }
+    }
+    y
+}
+
+/// Valor total da NFS-e.
+fn valor_total(p: &mut Pintor, d: &Danfse, mut y: f32) -> f32 {
     let v = &d.totais;
     p.linha(
         y,
@@ -772,6 +823,37 @@ fn desenhar(
         ],
     );
     y += LINHA_TOTAIS;
+    y
+}
+
+#[allow(clippy::too_many_arguments)]
+fn desenhar(
+    p: &mut Pintor,
+    d: &Danfse,
+    opcoes: &Opcoes,
+    modo: Modo,
+    inicio: f32,
+    altura_desc: f32,
+    altura_info: f32,
+) -> Result<(), ErroPdf> {
+    // Marca d'água primeiro, para ficar atrás do conteúdo.
+    match (modo, opcoes.situacao) {
+        (Modo::Previa { .. }, _) => marca_dagua(p, "PRÉVIA"),
+        (Modo::Nfse, Situacao::Normal) => {}
+        (Modo::Nfse, Situacao::Cancelada) => marca_dagua(p, "CANCELADA"),
+        (Modo::Nfse, Situacao::Substituida) => marca_dagua(p, "SUBSTITUÍDA"),
+    }
+    cabecalho(p, d, opcoes.logo_png.as_deref(), modo);
+    identificacao(p, d, modo)?;
+
+    let mut y = inicio;
+    y = partes(p, d, y);
+    y = servico(p, d, y, altura_desc);
+    y = tributacao_municipal(p, d, y);
+    y = tributacao_federal(p, d, y);
+    y = tributacao_ibs_cbs(p, d, y);
+    y = simples_nacional(p, d, y);
+    y = valor_total(p, d, y);
 
     p.rotulo_bloco(COL[0], y, LARGURA, 0.39, "INFORMAÇÕES COMPLEMENTARES");
     y += 0.39;
@@ -833,12 +915,19 @@ pub(crate) fn renderizar(
     };
     fixo += if d.intermediario.is_some() { tres } else { MENSAGEM };
     fixo += LINHA + 0.38; // serviço (sem a descrição)
+    if d.atividade_sn.is_some() {
+        fixo += LINHA;
+    }
     fixo += match &d.issqn {
         Some(i) => LINHA * (2 + i.mostrar_regime as u8 + i.mostrar_beneficio as u8) as f32,
         None => MENSAGEM,
     };
     fixo += LINHA * (1 + d.federal.mostrar_pis_cofins as u8) as f32;
     fixo += 4.0 * LINHA + 2.0 * LINHA_TOTAIS + 0.39;
+    // Bloco "Simples Nacional" (itens 2.2 e 2.3.3): o espaço sai da descrição e das informações.
+    if let Some(sn) = &d.simples {
+        fixo += LINHA * (1 + sn.mostrar_tributos as u8) as f32;
+    }
     if modo != Modo::Nfse {
         fixo += RODAPE_PREVIA;
     }
