@@ -79,7 +79,7 @@ fn imovel(x: &mut Xml, im: &Imovel) {
     x.fechar("imovel");
 }
 
-/// `indDest` e, quando o destinatário não é o tomador, o grupo `dest` logo depois (ADR 0021).
+/// `indDest` e, quando o destinatário não é o tomador, o grupo `dest` logo depois (ADR 0022).
 fn destinatario(x: &mut Xml, dps: &Dps) {
     match &dps.destinatario {
         None => x.campo("indDest", "0"),

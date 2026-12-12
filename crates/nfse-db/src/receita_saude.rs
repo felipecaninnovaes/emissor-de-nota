@@ -1,4 +1,4 @@
-//! Dados do Receita Saúde guardados só no banco (ADR 0021, spec 0009): a data do pagamento de
+//! Dados do Receita Saúde guardados só no banco (ADR 0022, spec 0009): a data do pagamento de
 //! cada nota (`dps.pago_em`) e a marca de exportação (`dps.receita_saude_exportada_em`). Nada aqui
 //! muda o XML gravado nem o seu SHA-256.
 
@@ -182,7 +182,7 @@ impl Banco {
     }
 
     /// Altera a data do pagamento de uma NFS-e autorizada de empresa com Receita Saúde (R7). Só o
-    /// banco muda: o XML gravado e o SHA-256 dele ficam como estão (ADR 0021).
+    /// banco muda: o XML gravado e o SHA-256 dele ficam como estão (ADR 0022).
     pub async fn definir_data_pagamento(&self, nfse_id: i64, data: NaiveDate) -> Resultado<()> {
         let mut tx = self.transacao().await?;
         let empresa_id: i64 = sqlx::query(

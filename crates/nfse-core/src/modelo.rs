@@ -475,7 +475,7 @@ pub struct Substituicao {
 }
 
 /// `dest`: destinatário do serviço quando não é o tomador (o paciente atendido, por exemplo).
-/// Com ele, `indDest` = 1 (ADR 0021). Só pessoa física: o grupo do leiaute aceita também CNPJ,
+/// Com ele, `indDest` = 1 (ADR 0022). Só pessoa física: o grupo do leiaute aceita também CNPJ,
 /// NIF e endereço, ainda não modelados.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destinatario {

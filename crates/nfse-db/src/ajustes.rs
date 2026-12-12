@@ -19,13 +19,13 @@ pub(crate) async fn aplicar(pool: &SqlitePool) -> Resultado<()> {
 }
 
 /// Coluna `dps.pago_em` (`AAAA-MM-DD`): data do pagamento das notas de empresa de saúde, só no banco
-/// (ADR 0021). Sem ela, vale a data de emissão. Depois de [`dps_situacao_encerrada`], como as outras.
+/// (ADR 0022). Sem ela, vale a data de emissão. Depois de [`dps_situacao_encerrada`], como as outras.
 async fn dps_pago_em(pool: &SqlitePool) -> Resultado<()> {
     acrescentar_coluna_dps(pool, "pago_em").await
 }
 
 /// Coluna `dps.receita_saude_exportada_em` (`agora()`): quando a nota entrou num arquivo do Receita
-/// Saúde (spec 0009, R12). Só no banco, fora do XML (ADR 0021).
+/// Saúde (spec 0009, R12). Só no banco, fora do XML (ADR 0022).
 async fn dps_receita_saude_exportada_em(pool: &SqlitePool) -> Resultado<()> {
     acrescentar_coluna_dps(pool, "receita_saude_exportada_em").await
 }

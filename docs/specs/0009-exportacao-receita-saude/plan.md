@@ -37,7 +37,7 @@
 - O `sem_acento` que preserva maiúsculas entra em `nfse_core::texto`, ao lado de `sem_acento_minusculo` (`crates/nfse-core/src/texto.rs:4`), e não é copiado.
 
 **Banco.**
-- **Migração `0012_receita_saude.sql`** (CRLF):
+- **Migração `0013_receita_saude.sql`** (CRLF):
   - `empresa`: `rs_cpf_titular`, `rs_ocupacao`, `rs_registro`;
   - `recorrencia`: `beneficiario_json`.
   Banco antigo recebe as colunas vazias.
@@ -116,7 +116,7 @@
 | `nfse-core/src/receita_saude.rs` (novo), `texto.rs` | ocupações, `ReceitaSaude::de_campos`, linha CSV, limpeza da descrição, partes e nomes | R1, R10, R11, R15 |
 | `nfse-xml/src/dps.rs` | `indDest` derivado e grupo `dest` nos dois leiautes | R4 |
 | `nfse-pdf/src/dados.rs` | destinatário lido em `infDPS/dest` ou `IBSCBS/dest` | R4 |
-| `nfse-db/migrations/0012_receita_saude.sql` (novo) | colunas da empresa e da recorrência | R1, R3 |
+| `nfse-db/migrations/0013_receita_saude.sql` (novo) | colunas da empresa e da recorrência | R1, R3 |
 | `nfse-db/src/ajustes.rs` | `dps.pago_em`, `dps.receita_saude_exportada_em` | R7, R12 |
 | `nfse-db/src/empresas.rs`, `recorrencias.rs`, `dps.rs`, `transferencia.rs` | Receita Saúde da empresa, beneficiário na recorrência, pagamento, sugestões, consulta e marca da exportação, pacote de empresas | R1–R3, R6, R7, R12, R16 |
 | `nfse-emissor/src/lib.rs`, `montagem.rs`, `importacao.rs`, `planilha.rs`, `substituicao.rs`/`copia.rs` | pedido com beneficiário e data, regras, `pago_em` na emissão, planilha, refazer e substituir | R3, R5, R7 |
@@ -128,7 +128,7 @@
 ## Contratos alterados
 - **XML da DPS:** `dest` novo e opcional. Sem beneficiário, o XML é byte a byte o de hoje (invariante, CA10).
 - **JSON do `Dps`** (`modelo_json`, tributação do serviço): o campo `destinatario_diferente_do_tomador` deixa de ser lido e escrito. JSON antigo continua legível; `destinatario` é opcional.
-- **Banco:** migração 0012 (versão minor no próximo release) e duas colunas novas em `dps` pelos ajustes.
+- **Banco:** migração 0013 (versão minor no próximo release) e duas colunas novas em `dps` pelos ajustes.
 - **Pacote de empresas (`.nfemp`):** campos novos com `serde(default)`. O arquivo antigo é lido pela versão nova; a versão antiga ignora os campos novos.
 - **IPC:** comandos novos. `PedidoDto` e os DTOs de empresa, nota, recorrência e planilha ganham campos opcionais.
 - **Arquivo novo para o usuário:** `receita-saude-<CNPJ>-<ano>[-parte-<N>].csv`, ASCII, `;`, CRLF, sem cabeçalho.
@@ -165,8 +165,8 @@
 
 ## Rollback
 - **Interface:** reverter os commits da interface esconde a funcionalidade. As colunas novas ficam, opcionais e sem efeito.
-- **Volta de versão do app:** não é possível depois da migração 0012. O `sqlx::migrate!` (`crates/nfse-db/src/lib.rs:102`) recusa um banco com migração que ele não conhece. O caminho é corrigir para a frente ou restaurar o backup anterior à atualização, como nas migrações anteriores.
+- **Volta de versão do app:** não é possível depois da migração 0013. O `sqlx::migrate!` (`crates/nfse-db/src/lib.rs:102`) recusa um banco com migração que ele não conhece. O caminho é corrigir para a frente ou restaurar o backup anterior à atualização, como nas migrações anteriores.
 - **Notas emitidas com `dest`:** são documentos fiscais e não se desfazem.
 
 ## Decisões que viram ADR
-- → ADR 0021: destinatário (beneficiário) no modelo da DPS com `indDest` derivado, e data do pagamento e marca de exportação só no banco, fora do XML.
+- → ADR 0022: destinatário (beneficiário) no modelo da DPS com `indDest` derivado, e data do pagamento e marca de exportação só no banco, fora do XML.

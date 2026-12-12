@@ -1,4 +1,4 @@
-# 0021 — Beneficiário no grupo `dest` da DPS; dados do Receita Saúde só no banco
+# 0022 — Beneficiário no grupo `dest` da DPS; dados do Receita Saúde só no banco
 
 Estado: aceita (11/12/2026).
 
@@ -29,4 +29,4 @@ A data do pagamento pode mudar depois da autorização (R7). O XML autorizado é
 - **Validação só por XSD.** A Sefin pode ter regra própria para o `dest` que o XSD não mostra. Isso só aparece na primeira emissão real, e um código de rejeição vira correção.
 - **JSON antigo.** Uma DPS antiga com `destinatario_diferente_do_tomador` = `true` em JSON, se existisse, perderia o indicador. Nenhuma foi gravada assim, porque o campo nunca teve tela.
 - **Dado pessoal de saúde.** O CPF e o nome do paciente ficam no `modelo_json`, no XML da nota e no arquivo exportado. Não vão em log nem na auditoria.
-- **Banco e versão.** As colunas de `dps` seguem a regra dos ajustes. Os campos da empresa e da recorrência entram na migração 0012, o que pede versão minor e impede voltar à versão anterior do app sem restaurar o backup.
+- **Banco e versão.** As colunas de `dps` seguem a regra dos ajustes. Os campos da empresa e da recorrência entram na migração 0013, o que pede versão minor e impede voltar à versão anterior do app sem restaurar o backup.

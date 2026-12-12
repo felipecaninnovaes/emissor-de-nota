@@ -2,9 +2,9 @@
 
 Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
 
-- [x] **T1** — ADR 0021: destinatário na DPS e dados do Receita Saúde fora do XML
+- [x] **T1** — ADR 0022: destinatário na DPS e dados do Receita Saúde fora do XML
   - Requisitos: R4, R7, R12
-  - Arquivos: `docs/decisoes/0021-destinatario-e-receita-saude.md` (via `/adr`)
+  - Arquivos: `docs/decisoes/0022-destinatario-e-receita-saude.md` (via `/adr`)
   - Teste: — (documento)
   - Verificar: `just check`
 
@@ -35,10 +35,10 @@ Cada tarefa: um commit, `just check` verde ao terminar, um teste que a prova.
     - valor no teto e acima dele.
   - Verificar: `just test -p nfse-core`
 
-- [x] **T4** — Banco: migração 0012, ajustes da `dps`, empresa, recorrência e transferência
+- [x] **T4** — Banco: migração 0013, ajustes da `dps`, empresa, recorrência e transferência
   - Requisitos: R1, R2, R3 (recorrência), R7, R12, R16
   - Arquivos:
-    - `crates/nfse-db/migrations/0012_receita_saude.sql` (novo, CRLF);
+    - `crates/nfse-db/migrations/0013_receita_saude.sql` (novo, CRLF);
     - `crates/nfse-db/src/ajustes.rs` (`dps_pago_em`, `dps_receita_saude_exportada_em`);
     - `crates/nfse-db/src/empresas.rs`;
     - `crates/nfse-db/src/recorrencias.rs`;
